@@ -45,8 +45,9 @@ pines:
     tx: 14
     rx: 15
   # --- Sensores reutilizados del proyecto TechRoach ---------------------------
-  dht22:
-    datos: 4               # DHT22 (temperatura y humedad), pull-up 10 kΩ a 3.3 V
+  dht22:                   # Sensor DHT (el modelo se elige en sensores.dht22.tipo)
+    datos: 4               # DHT11 o DHT22, datos -> GPIO4 (pin físico 7), pull-up 10 kΩ a 3.3 V
+                           # (los módulos de 3 pines ya traen el pull-up). VCC a 3.3 V.
   pir:
     salida: 25             # PIR HC-SR501 (salida de 3.3 V)
   vibracion:
@@ -58,6 +59,7 @@ pines:
     led: 19                # LED rojo -> alerta visual
   # Respaldo SIN ADS1115: salidas digitales DO de los módulos (comparador del
   # propio módulo). ¡Si el módulo se alimenta a 5 V, usar divisor a 3.3 V!
+  # Solo indica "hay gas / no hay gas" según el potenciómetro del módulo (sin ppm).
   mq2_digital:
     salida: 7
   mq7_digital:
@@ -204,11 +206,15 @@ sensores:
     divisor_mq: 1.5
     divisor_bateria: 3.128       # (10 kΩ + 4.7 kΩ) / 4.7 kΩ
 
-  dht22:
+  dht22:                         # Sensor de temperatura y humedad (DHT11 o DHT22)
     habilitado: true
-    periodo_s: 3.0               # El DHT22 admite como máximo 1 lectura cada 2 s
+    tipo: "dht11"                # dht11 | dht22  (el robot usa un DHT11)
+    periodo_s: 3.0               # DHT11: máx. 1 lectura/s; DHT22: máx. 1 lectura cada 2 s
 
   mq2:                           # Gases inflamables (curva de GLP de la hoja de datos)
+    # false = no conectado: su canal del ADS1115 no se lee (una entrada flotante
+    # podría dar una falsa alarma de gas y detener el robot)
+    habilitado: false
     rl_kohm: 1.0                 # Resistencia de carga del módulo (1 kΩ o 10 kΩ)
     vc: 5.0                      # Voltaje de alimentación del sensor
     r0_kohm: 10.0                # Resistencia en aire limpio: CALIBRAR
@@ -219,6 +225,7 @@ sensores:
     alarma_ppm: 1000             # ~5 % del LIE del GLP
 
   mq7:                           # Monóxido de carbono
+    habilitado: true             # AO -> divisor 10k/20k -> ADS1115 A1 (o DO -> GPIO8 sin ADS1115)
     rl_kohm: 1.0
     vc: 5.0
     r0_kohm: 10.0                # CALIBRAR en aire limpio
@@ -229,6 +236,7 @@ sensores:
     alarma_ppm: 100
 
   ldr:
+    habilitado: false            # true cuando el LDR esté conectado al canal A2
     invertir: false              # true si el voltaje BAJA con más luz
     umbral_oscuridad_pct: 25     # Debajo de este % de luz se enciende el LED
     histeresis_pct: 8

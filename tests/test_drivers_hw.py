@@ -78,6 +78,7 @@ def test_sensores_rpi_lee_ads1115_y_digitales(hardware_falso):
     pines = cfg.seccion("pines")
     s = cfg.seccion("sensores")
     s["dht22"]["habilitado"] = False
+    s["mq2"]["habilitado"] = s["ldr"]["habilitado"] = True   # todos los analógicos conectados
     drv = SensoresAmbienteRPi(hardware_falso, pines, s)
     assert drv.ads is not None
     hardware_falso.niveles[pines["pir"]["salida"]] = 1
@@ -112,6 +113,7 @@ def test_sensores_rpi_sin_ads1115_usa_salidas_digitales(hardware_falso, monkeypa
     cfg = Configuracion()
     pines, s = cfg.seccion("pines"), cfg.seccion("sensores")
     s["dht22"]["habilitado"] = False
+    s["mq2"]["habilitado"] = True
     drv = sensores_rpi.SensoresAmbienteRPi(hardware_falso, pines, s)
     hardware_falso.niveles[pines["mq2_digital"]["salida"]] = 0     # DO activa en bajo
     hardware_falso.niveles[pines["mq7_digital"]["salida"]] = 1
@@ -199,3 +201,64 @@ def test_xbox_modo_tanque(xbox):
     c._procesar_evento(ev(3, ECODES.ABS_RY, 32767), ECODES)
     c._enviar_comando()
     assert r["comandos"][-1] == ("tanque", 1.0, -1.0)
+
+
+def test_sensores_deshabilitados_no_se_leen(hardware_falso):
+    """Con la config. por defecto (solo MQ-7 y DHT11) no se leen MQ-2 ni LDR."""
+    from robot.drivers.sensores_rpi import SensoresAmbienteRPi
+
+    cfg = Configuracion()
+    pines, s = cfg.seccion("pines"), cfg.seccion("sensores")
+    s["dht22"]["habilitado"] = False
+    drv = SensoresAmbienteRPi(hardware_falso, pines, s)
+    d = drv.leer()
+    assert d["v_mq7"] == pytest.approx(0.5 * 1.5, rel=1e-3)
+    assert "v_mq2" not in d and "v_ldr" not in d
+    assert "MQ7" in drv.detalle
+
+
+def test_sin_ads1115_solo_gases_habilitados(hardware_falso, monkeypatch):
+    from robot.drivers import sensores_rpi
+
+    class SinADS:
+        def __init__(self, *a, **k):
+            raise OSError("Sin respuesta en 0x48")
+
+    monkeypatch.setattr(sensores_rpi, "ADS1115", SinADS)
+    cfg = Configuracion()
+    pines, s = cfg.seccion("pines"), cfg.seccion("sensores")
+    s["dht22"]["habilitado"] = False
+    drv = sensores_rpi.SensoresAmbienteRPi(hardware_falso, pines, s)
+    hardware_falso.niveles[pines["mq2_digital"]["salida"]] = 0
+    hardware_falso.niveles[pines["mq7_digital"]["salida"]] = 0
+    d = drv.leer()
+    assert "mq2_digital" not in d and d["mq7_digital"] is True
+
+
+def test_dht11_pigpio_decodifica_flancos(hardware_falso, monkeypatch):
+    from robot.drivers.sensores_rpi import DHTPigpio
+    from tests.test_ambiente import pulsos_dht11
+
+    dht = DHTPigpio(hardware_falso, 4, "dht11")
+    cb = hardware_falso.callbacks[-1]
+    esperas = []
+
+    def simular_trama(segundos):
+        esperas.append(segundos)
+        if len(esperas) == 2:          # después de liberar la línea
+            t = 0
+            for dur in pulsos_dht11(48, 25):
+                cb.fn(4, 1, t)
+                cb.fn(4, 0, t + dur)
+                t += dur + 50
+
+    monkeypatch.setattr("robot.drivers.sensores_rpi.time.sleep", simular_trama)
+    assert dht.leer() == pytest.approx((25.0, 48.0))
+    assert esperas[0] >= 0.018         # señal de inicio del DHT11
+
+
+def test_dht_tipo_invalido(hardware_falso):
+    from robot.drivers.sensores_rpi import DHTPigpio
+
+    with pytest.raises(ValueError, match="dht11"):
+        DHTPigpio(hardware_falso, 4, "dht33")

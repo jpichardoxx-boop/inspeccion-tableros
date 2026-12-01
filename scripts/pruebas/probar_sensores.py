@@ -3,7 +3,7 @@
 
 Muestra en vivo:
   * ADS1115: voltajes de MQ-2, MQ-7, LDR y batería, y las ppm estimadas
-  * DHT22: temperatura y humedad
+  * DHT11 / DHT22: temperatura y humedad (según sensores.dht22.tipo)
   * PIR y contador de impactos del piezoeléctrico
 Al inicio prueba las salidas: zumbador, LED de alarma e iluminación.
 

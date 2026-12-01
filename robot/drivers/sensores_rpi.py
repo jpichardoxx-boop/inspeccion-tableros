@@ -10,13 +10,20 @@ Canal    Señal                               Acondicionamiento
 A0       MQ-2 (AO)                           divisor 10 kΩ / 20 kΩ (5 V→3.3 V)
 A1       MQ-7 (AO)                           divisor 10 kΩ / 20 kΩ
 A2       LDR                                 divisor con resistencia de 10 kΩ
-A3       Batería LiPo 2S                     divisor 10 kΩ / 4.7 kΩ
+A3       Batería LiPo                        divisor 10 kΩ / 4.7 kΩ
 =======  ==================================  ===============================
+
+Cada sensor analógico se puede desactivar en ``config.yaml``
+(``sensores.<sensor>.habilitado: false``). Así un canal del ADS1115 que no
+tiene nada conectado (entrada flotante) no produce lecturas falsas ni una
+falsa alarma de gas.
 
 Sensores digitales (con pigpio, que ya está en uso para motores y encoders):
 
-* DHT22 en GPIO4: protocolo de un hilo decodificado midiendo los pulsos con
-  las marcas de tiempo de pigpio (µs), sin bibliotecas adicionales.
+* DHT11 o DHT22 en GPIO4 (``sensores.dht22.tipo``): protocolo de un hilo
+  decodificado midiendo los pulsos con las marcas de tiempo de pigpio (µs),
+  sin bibliotecas adicionales.  El DHT11 necesita una señal de inicio más
+  larga (≥ 18 ms) que el DHT22 (≥ 1 ms).
 * PIR en GPIO25 (nivel lógico).
 * Módulo piezoeléctrico/vibración en GPIO20: cada flanco activo cuenta un
   impacto (con antirrebote de 300 ms).
@@ -32,7 +39,7 @@ import logging
 import threading
 import time
 
-from ..logica.ambiente import decodificar_dht22
+from ..logica.ambiente import TIPOS_DHT, decodificar_dht
 from .base import DriverSensoresAmbiente
 
 log = logging.getLogger(__name__)
@@ -71,14 +78,20 @@ class ADS1115:
         self._bus.close()
 
 
-class DHT22Pigpio:
-    """Lee el DHT22 con callbacks de pigpio (resolución de 1 µs)."""
+class DHTPigpio:
+    """Lee un DHT11 o DHT22 con callbacks de pigpio (resolución de 1 µs)."""
 
-    def __init__(self, pi, gpio: int):
+    # Duración del nivel bajo de la señal de inicio, en segundos
+    INICIO_S = {"dht11": 0.020, "dht22": 0.002}
+
+    def __init__(self, pi, gpio: int, tipo: str = "dht22"):
         import pigpio
 
+        tipo = str(tipo).lower()
+        if tipo not in TIPOS_DHT:
+            raise ValueError(f"Tipo de DHT desconocido: {tipo} (use dht11 o dht22)")
         self._pigpio = pigpio
-        self.pi, self.gpio = pi, gpio
+        self.pi, self.gpio, self.tipo = pi, gpio, tipo
         pi.set_pull_up_down(gpio, pigpio.PUD_UP)
         pi.set_mode(gpio, pigpio.INPUT)
         self._t_alto: int | None = None
@@ -94,16 +107,20 @@ class DHT22Pigpio:
 
     def leer(self) -> tuple[float, float]:
         self._pulsos, self._t_alto = [], None
-        # Señal de inicio: nivel bajo ≥ 1 ms y luego liberar la línea
+        # Señal de inicio: nivel bajo (≥ 18 ms DHT11, ≥ 1 ms DHT22) y liberar la línea
         self.pi.set_mode(self.gpio, self._pigpio.OUTPUT)
         self.pi.write(self.gpio, 0)
-        time.sleep(0.002)
+        time.sleep(self.INICIO_S[self.tipo])
         self.pi.set_mode(self.gpio, self._pigpio.INPUT)
         time.sleep(0.03)  # la trama completa dura ~5 ms
-        return decodificar_dht22(list(self._pulsos))
+        return decodificar_dht(list(self._pulsos), self.tipo)
 
     def cerrar(self) -> None:
         self._cb.cancel()
+
+
+# Nombre anterior, se conserva por compatibilidad
+DHT22Pigpio = DHTPigpio
 
 
 class SensoresAmbienteRPi(DriverSensoresAmbiente):
@@ -129,19 +146,25 @@ class SensoresAmbienteRPi(DriverSensoresAmbiente):
                 detalles.append(f"ADS1115 no detectado ({e}); MQ por salida digital")
                 log.warning("ADS1115 no disponible: %s", e)
         self.canales = a.get("canales", {"mq2": 0, "mq7": 1, "ldr": 2, "bateria": 3})
+        # Sensores analógicos realmente conectados (los demás no se leen)
+        self.analogicos = [n for n in ("mq2", "mq7", "ldr")
+                           if cfg.get(n, {}).get("habilitado", True)]
+        detalles.append("Analógicos: " + (", ".join(n.upper() for n in self.analogicos) or "ninguno"))
         self.divisor_mq = float(a.get("divisor_mq", 1.5))
         self.divisor_bat = float(a.get("divisor_bateria", 3.128))
 
-        # --- DHT22 ---------------------------------------------------------
-        self.dht: DHT22Pigpio | None = None
-        self._dht_periodo = float(cfg.get("dht22", {}).get("periodo_s", 3.0))
+        # --- DHT11 / DHT22 (la sección se llama "dht22" por compatibilidad) --
+        self.dht: DHTPigpio | None = None
+        cfg_dht = cfg.get("dht22", {})
+        self._dht_periodo = float(cfg_dht.get("periodo_s", 3.0))
         self._t_dht = 0.0
         self.temperatura: float | None = None
         self.humedad: float | None = None
         self.errores_dht = 0
-        if cfg.get("dht22", {}).get("habilitado", True) and "dht22" in pines:
-            self.dht = DHT22Pigpio(pi, pines["dht22"]["datos"])
-            detalles.append(f"DHT22 GPIO{pines['dht22']['datos']}")
+        if cfg_dht.get("habilitado", True) and "dht22" in pines:
+            tipo = str(cfg_dht.get("tipo", "dht22")).lower()
+            self.dht = DHTPigpio(pi, pines["dht22"]["datos"], tipo)
+            detalles.append(f"{tipo.upper()} GPIO{pines['dht22']['datos']}")
 
         # --- Entradas digitales -------------------------------------------
         for nombre in ("pir", "vibracion", "mq2_digital", "mq7_digital"):
@@ -181,9 +204,11 @@ class SensoresAmbienteRPi(DriverSensoresAmbiente):
         if self.ads is not None:
             try:
                 c = self.canales
-                d["v_mq2"] = self.ads.leer_voltaje(c["mq2"]) * self.divisor_mq
-                d["v_mq7"] = self.ads.leer_voltaje(c["mq7"]) * self.divisor_mq
-                d["v_ldr"] = self.ads.leer_voltaje(c["ldr"])
+                for gas in ("mq2", "mq7"):
+                    if gas in self.analogicos:
+                        d[f"v_{gas}"] = self.ads.leer_voltaje(c[gas]) * self.divisor_mq
+                if "ldr" in self.analogicos:
+                    d["v_ldr"] = self.ads.leer_voltaje(c["ldr"])
                 d["v_bateria"] = self.ads.leer_voltaje(c["bateria"]) * self.divisor_bat
                 if d["v_bateria"] < 3.0:     # canal sin conectar
                     d["v_bateria"] = None
@@ -192,7 +217,7 @@ class SensoresAmbienteRPi(DriverSensoresAmbiente):
         else:
             # Salida DO de los módulos MQ: activa en BAJO al superar el umbral
             for gas in ("mq2", "mq7"):
-                if f"{gas}_digital" in self.pines:
+                if gas in self.analogicos and f"{gas}_digital" in self.pines:
                     d[f"{gas}_digital"] = self.pi.read(self.pines[f"{gas}_digital"]["salida"]) == 0
 
         ahora = time.monotonic()
@@ -213,7 +238,7 @@ class SensoresAmbienteRPi(DriverSensoresAmbiente):
 
     def estado(self) -> dict:
         d = super().estado()
-        d["errores_dht22"] = self.errores_dht
+        d["errores_dht22"] = self.errores_dht   # nombre de clave sin cambios (DHT11 o DHT22)
         return d
 
     def cerrar(self) -> None:

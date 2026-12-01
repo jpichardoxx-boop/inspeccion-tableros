@@ -274,6 +274,19 @@ La Raspberry Pi **no tiene entradas analógicas** (el ESP32 de TechRoach sí), p
 
 > Si no hay ADS1115, el robot sigue funcionando: las alarmas de gas usan la salida digital **DO** de los módulos MQ (umbral fijado con su potenciómetro). En ese caso no hay ppm, luz ni batería.
 
+### Sensores reales con DHT11 y MQ-7
+
+La configuración por defecto corresponde a los sensores que hay hoy en el robot: **DHT11** (temperatura y humedad) y **MQ-7** (CO). Para leerlos de verdad basta con arrancar **sin** `ROBOT_SIM` (`python run.py` o el servicio `robot-inspeccion`, que ya trae `ROBOT_SIM=0`) y con `pigpiod` en ejecución.
+
+| Sensor | Pin del sensor | Raspberry Pi | Nota |
+|---|---|---|---|
+| DHT11 | VCC / DATA / GND | 3.3 V (pin 1) / **GPIO4 (pin 7)** / GND | Pull-up de 10 kΩ si es el sensor suelto de 4 patas |
+| MQ-7 AO | AO | Divisor 10 kΩ/20 kΩ → **ADS1115 A1** | Nunca más de 3.3 V en la entrada del ADS1115 |
+| MQ-7 DO (sin ADS1115) | DO | Divisor → **GPIO8 (pin 24)** | Solo alarma sí/no, sin ppm |
+| MQ-7 VCC | VCC | 5 V (pin 2 o 4) | El calefactor consume ~150 mA |
+
+En `config.yaml`: `sensores.dht22.tipo` elige `dht11` o `dht22`, y `sensores.mq2.habilitado` / `sensores.ldr.habilitado` están en `false` para que los canales vacíos del ADS1115 no den lecturas falsas (una entrada flotante podría disparar una falsa alarma de gas). Al conectar esos sensores, cambiarlos a `true`. Prueba rápida: `python scripts/pruebas/probar_sensores.py --sin-salidas`.
+
 > ⚠️ **No alimentes la Pi desde el regulador de 5 V del L298N**: no da suficiente corriente y el ruido de los motores reinicia la Pi. **Los encoders a 3.3 V**: los GPIO de la Pi no toleran 5 V.
 
 > El valor `rpm_nominales: 330` corresponde al voltaje nominal del motor. Con 7.4 V y la caída del L298N la velocidad real es menor. El control en lazo cerrado con encoders compensa esta diferencia.
@@ -488,7 +501,7 @@ python -m pytest
 | `tests/test_clasificacion.py` | Rangos ΔT de ANSI/NETA (incluidos los límites), colores, umbrales personalizados o inválidos |
 | `tests/test_watchdog.py` | Expiración a los 500 ms (reloj simulado), una sola acción por expiración, paro inmediato sin rampa, evento solo si había movimiento |
 | `tests/test_control.py` | Mezcla skid steering, límite de velocidad, rampa, anti-windup, paro enclavado, límite de duty con encoder roto, lazo cerrado con motores asimétricos |
-| `tests/test_ambiente.py` | Conversión voltaje → ppm de los MQ, filtro de mediana, confirmaciones, histéresis, calentamiento, decodificación del DHT22, respuestas automáticas |
+| `tests/test_ambiente.py` | Conversión voltaje → ppm de los MQ, filtro de mediana, confirmaciones, histéresis, calentamiento, decodificación del DHT11 y DHT22, respuestas automáticas |
 | `tests/test_gamepad.py` | Zona muerta, curva expo, modos arcade y tanque, limitador, comandos por oruga, reducción de velocidad y bloqueo por gas |
 | `tests/test_sistema_simulado.py` | Sistema completo: páginas, video, térmico, captura, historial, CSV, PDF, configuración, Socket.IO, paro por desconexión, cierre seguro, alarma de gas, humedad, impacto, control Xbox, calibración de gases |
 

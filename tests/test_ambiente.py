@@ -4,7 +4,8 @@ import pytest
 
 from robot.config import Configuracion
 from robot.logica.ambiente import (ALARMA, ADVERTENCIA, NORMAL, DetectorUmbral, FiltroMediana,
-                                   ProcesadorAmbiente, decodificar_dht22, porcentaje_luz,
+                                   ProcesadorAmbiente, decodificar_dht, decodificar_dht11,
+                                   decodificar_dht22, porcentaje_luz,
                                    ppm_desde_razon, r0_desde_rs, rs_desde_voltaje,
                                    voltaje_desde_ppm)
 
@@ -102,6 +103,35 @@ def test_dht22_errores():
         decodificar_dht22(pulsos_dht22(55.3, 24.7, checksum_ok=False))
     with pytest.raises(ValueError, match="bits"):
         decodificar_dht22([27] * 30)
+
+
+# ---------------------------------------------------------------------------
+#  DHT11
+# ---------------------------------------------------------------------------
+def pulsos_dht11(humedad: int, temperatura: int, decimal_t: int = 0, checksum_ok: bool = True) -> list[int]:
+    datos = [humedad, 0, temperatura, decimal_t]
+    datos.append((sum(datos) + (0 if checksum_ok else 1)) & 0xFF)
+    bits = [int(b) for byte in datos for b in f"{byte:08b}"]
+    return [30, 80] + [70 if b else 27 for b in bits]
+
+
+def test_dht11_decodifica():
+    assert decodificar_dht11(pulsos_dht11(48, 25)) == pytest.approx((25.0, 48.0))
+    assert decodificar_dht11(pulsos_dht11(60, 23, decimal_t=4)) == pytest.approx((23.4, 60.0))
+
+
+def test_dht11_errores():
+    with pytest.raises(ValueError, match="suma"):
+        decodificar_dht11(pulsos_dht11(48, 25, checksum_ok=False))
+    with pytest.raises(ValueError, match="bits"):
+        decodificar_dht11([27] * 30)
+
+
+def test_decodificar_dht_por_tipo():
+    assert decodificar_dht(pulsos_dht11(48, 25), "DHT11") == pytest.approx((25.0, 48.0))
+    assert decodificar_dht(pulsos_dht22(55.3, 24.7), "dht22") == pytest.approx((24.7, 55.3))
+    with pytest.raises(ValueError, match="desconocido"):
+        decodificar_dht(pulsos_dht11(48, 25), "dht33")
 
 
 # ---------------------------------------------------------------------------
