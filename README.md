@@ -281,11 +281,11 @@ La configuración por defecto corresponde a los sensores que hay hoy en el robot
 | Sensor | Pin del sensor | Raspberry Pi | Nota |
 |---|---|---|---|
 | DHT11 | VCC / DATA / GND | 3.3 V (pin 1) / **GPIO4 (pin 7)** / GND | Pull-up de 10 kΩ si es el sensor suelto de 4 patas |
-| MQ-7 AO | AO | Divisor 10 kΩ/20 kΩ → **ADS1115 A1** | Nunca más de 3.3 V en la entrada del ADS1115 |
-| MQ-7 DO (sin ADS1115) | DO | Divisor → **GPIO8 (pin 24)** | Solo alarma sí/no, sin ppm |
+| MQ-7 DO (**configuración actual**) | DO | Divisor a 3.3 V → **GPIO8 (pin 24)** | Alarma sí/no (umbral con el potenciómetro del módulo), sin ppm |
+| MQ-7 AO (si se agrega ADS1115) | AO | Divisor 10 kΩ/20 kΩ → **ADS1115 A1** | Da ppm; poner `sensores.ads1115.habilitado: true` |
 | MQ-7 VCC | VCC | 5 V (pin 2 o 4) | El calefactor consume ~150 mA |
 
-En `config.yaml`: `sensores.dht22.tipo` elige `dht11` o `dht22`, y `sensores.mq2.habilitado` / `sensores.ldr.habilitado` están en `false` para que los canales vacíos del ADS1115 no den lecturas falsas (una entrada flotante podría disparar una falsa alarma de gas). Al conectar esos sensores, cambiarlos a `true`. Prueba rápida: `python scripts/pruebas/probar_sensores.py --sin-salidas`.
+En `config.yaml`: `sensores.ads1115.habilitado` está en `false` (hoy no hay ADS1115), `sensores.dht22.tipo` elige `dht11` o `dht22`, y `sensores.mq2.habilitado` / `sensores.ldr.habilitado` están en `false` para que los canales vacíos del ADS1115 no den lecturas falsas (una entrada flotante podría disparar una falsa alarma de gas). Al conectar esos sensores, cambiarlos a `true`. Prueba rápida: `python scripts/pruebas/probar_sensores.py --sin-salidas`.
 
 > ⚠️ **No alimentes la Pi desde el regulador de 5 V del L298N**: no da suficiente corriente y el ruido de los motores reinicia la Pi. **Los encoders a 3.3 V**: los GPIO de la Pi no toleran 5 V.
 

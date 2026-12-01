@@ -78,6 +78,7 @@ def test_sensores_rpi_lee_ads1115_y_digitales(hardware_falso):
     pines = cfg.seccion("pines")
     s = cfg.seccion("sensores")
     s["dht22"]["habilitado"] = False
+    s["ads1115"]["habilitado"] = True
     s["mq2"]["habilitado"] = s["ldr"]["habilitado"] = True   # todos los analógicos conectados
     drv = SensoresAmbienteRPi(hardware_falso, pines, s)
     assert drv.ads is not None
@@ -113,6 +114,7 @@ def test_sensores_rpi_sin_ads1115_usa_salidas_digitales(hardware_falso, monkeypa
     cfg = Configuracion()
     pines, s = cfg.seccion("pines"), cfg.seccion("sensores")
     s["dht22"]["habilitado"] = False
+    s["ads1115"]["habilitado"] = True                  # habilitado pero no responde
     s["mq2"]["habilitado"] = True
     drv = sensores_rpi.SensoresAmbienteRPi(hardware_falso, pines, s)
     hardware_falso.niveles[pines["mq2_digital"]["salida"]] = 0     # DO activa en bajo
@@ -204,12 +206,13 @@ def test_xbox_modo_tanque(xbox):
 
 
 def test_sensores_deshabilitados_no_se_leen(hardware_falso):
-    """Con la config. por defecto (solo MQ-7 y DHT11) no se leen MQ-2 ni LDR."""
+    """Con ADS1115 y solo el MQ-7 habilitado no se leen MQ-2 ni LDR."""
     from robot.drivers.sensores_rpi import SensoresAmbienteRPi
 
     cfg = Configuracion()
     pines, s = cfg.seccion("pines"), cfg.seccion("sensores")
     s["dht22"]["habilitado"] = False
+    s["ads1115"]["habilitado"] = True
     drv = SensoresAmbienteRPi(hardware_falso, pines, s)
     d = drv.leer()
     assert d["v_mq7"] == pytest.approx(0.5 * 1.5, rel=1e-3)
@@ -262,3 +265,28 @@ def test_dht_tipo_invalido(hardware_falso):
 
     with pytest.raises(ValueError, match="dht11"):
         DHTPigpio(hardware_falso, 4, "dht33")
+
+
+def test_config_por_defecto_mq7_digital_sin_ads1115(hardware_falso):
+    """Config. actual del robot: sin ADS1115, MQ-7 por DO en GPIO8 (activa en bajo)."""
+    from robot.drivers.sensores_rpi import SensoresAmbienteRPi
+    from robot.logica.ambiente import ALARMA, NORMAL, ProcesadorAmbiente
+
+    cfg = Configuracion()
+    pines, s = cfg.seccion("pines"), cfg.seccion("sensores")
+    s["dht22"]["habilitado"] = False
+    drv = SensoresAmbienteRPi(hardware_falso, pines, s)
+    assert drv.ads is None and pines["mq7_digital"]["salida"] == 8
+    assert "MQ7 GPIO8" in drv.detalle and "MQ2" not in drv.detalle
+
+    t = [1000.0]
+    proc = ProcesadorAmbiente(s, cfg.seccion("respuestas"), reloj=lambda: t[0])
+    t[0] += float(s["calentamiento_s"]) + 1
+    hardware_falso.niveles[8] = 1                     # sin gas
+    estado, _ = proc.procesar(drv.leer())
+    assert estado.mq7_nivel == NORMAL and not estado.alarma
+    hardware_falso.niveles[8] = 0                     # hay gas
+    for _ in range(int(s["confirmaciones"])):
+        estado, _ = proc.procesar(drv.leer())
+    assert estado.mq7_nivel == ALARMA and estado.alarma and estado.bloqueo == "avance"
+    assert estado.mq2_nivel == NORMAL                 # MQ-2 no conectado, no alarma

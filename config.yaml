@@ -193,7 +193,10 @@ sensores:
   periodo_s: 0.5                 # Lectura de ADC y entradas digitales (2 Hz)
 
   ads1115:
-    habilitado: true
+    # false = sin ADS1115 (configuración actual del robot): el MQ-7 se lee por
+    # su salida digital DO en GPIO8 y solo indica "hay gas / no hay gas".
+    # Cambiar a true al conectar un ADS1115 para tener ppm, luz y batería.
+    habilitado: false
     direccion: 0x48
     bus_i2c: 1
     canales:                     # A0..A3

@@ -145,11 +145,18 @@ class SensoresAmbienteRPi(DriverSensoresAmbiente):
             except Exception as e:
                 detalles.append(f"ADS1115 no detectado ({e}); MQ por salida digital")
                 log.warning("ADS1115 no disponible: %s", e)
+        else:
+            detalles.append("Sin ADS1115 (deshabilitado); MQ por salida digital")
         self.canales = a.get("canales", {"mq2": 0, "mq7": 1, "ldr": 2, "bateria": 3})
         # Sensores analógicos realmente conectados (los demás no se leen)
         self.analogicos = [n for n in ("mq2", "mq7", "ldr")
                            if cfg.get(n, {}).get("habilitado", True)]
-        detalles.append("Analógicos: " + (", ".join(n.upper() for n in self.analogicos) or "ninguno"))
+        if self.ads is not None:
+            detalles.append("Analógicos: " + (", ".join(n.upper() for n in self.analogicos) or "ninguno"))
+        else:
+            gases = [g for g in ("mq2", "mq7") if g in self.analogicos and f"{g}_digital" in pines]
+            detalles.append("Gases (sí/no): " + (", ".join(
+                f"{g.upper()} GPIO{pines[f'{g}_digital']['salida']}" for g in gases) or "ninguno"))
         self.divisor_mq = float(a.get("divisor_mq", 1.5))
         self.divisor_bat = float(a.get("divisor_bateria", 3.128))
 
