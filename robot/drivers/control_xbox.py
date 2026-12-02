@@ -4,6 +4,10 @@
 * **Bluetooth**: emparejar con ``bluetoothctl``. Los controles Xbox One S /
   Series funcionan con el driver ``hid-microsoft``; si los botones salen
   cambiados se recomienda el driver ``xpadneo``.
+* **Celular como control**: una app que emule un gamepad Bluetooth HID se ve
+  en la Pi como un control genérico; se acepta cualquier dispositivo con
+  botón A (``BTN_SOUTH``) y stick izquierdo. El stick derecho puede llegar
+  como RX/RY o como Z/RZ.
 
 Seguridad:
 
@@ -30,6 +34,19 @@ from ..logica.gamepad import (TIEMPO_REARME_S, EstadoMando, ajustar_limitador,
 log = logging.getLogger(__name__)
 
 
+def ejes_stick_derecho(dispositivo, ecodes) -> tuple[int, int]:
+    """Ejes del stick derecho: RX/RY en controles Xbox, Z/RZ en muchos gamepads
+    HID genéricos (p. ej. apps de celular que emulan un control por Bluetooth)."""
+    try:
+        ejes = [c[0] if isinstance(c, tuple) else c
+                for c in dispositivo.capabilities().get(ecodes.EV_ABS, [])]
+    except Exception:
+        ejes = []
+    if ecodes.ABS_RX not in ejes and ecodes.ABS_Z in ejes and ecodes.ABS_RZ in ejes:
+        return ecodes.ABS_Z, ecodes.ABS_RZ
+    return ecodes.ABS_RX, ecodes.ABS_RY
+
+
 class ControlXboxEvdev:
     """Hilo que lee el control y llama a las funciones del robot."""
 
@@ -54,6 +71,7 @@ class ControlXboxEvdev:
         self._t_menu: float | None = None
         self._t_envio = 0.0
         self._rangos: dict[int, tuple[int, int]] = {}
+        self._eje_rx = self._eje_ry = -1      # se asignan al conectar el control
 
     # --------------------------------------------------------------- estado
     @property
@@ -115,7 +133,8 @@ class ControlXboxEvdev:
                 self.nombre = self.dispositivo.name
                 self.error = ""
                 self._rangos = {}
-                for codigo in (ecodes.ABS_X, ecodes.ABS_Y, ecodes.ABS_RX, ecodes.ABS_RY):
+                self._eje_rx, self._eje_ry = ejes_stick_derecho(self.dispositivo, ecodes)
+                for codigo in (ecodes.ABS_X, ecodes.ABS_Y, self._eje_rx, self._eje_ry):
                     try:
                         info = self.dispositivo.absinfo(codigo)
                         self._rangos[codigo] = (info.min, info.max)
@@ -153,9 +172,9 @@ class ControlXboxEvdev:
                 self.mando.lx = v
             elif ev.code == ecodes.ABS_Y:
                 self.mando.ly = -v          # en evdev arriba es negativo
-            elif ev.code == ecodes.ABS_RX:
+            elif ev.code == self._eje_rx:
                 self.mando.rx = v
-            elif ev.code == ecodes.ABS_RY:
+            elif ev.code == self._eje_ry:
                 self.mando.ry = -v
         elif ev.type == ecodes.EV_KEY:
             presionado = ev.value == 1

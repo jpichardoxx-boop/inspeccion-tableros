@@ -184,6 +184,10 @@ bateria:
 # =============================================================================
 #  SENSORES AMBIENTALES (reutilizados del proyecto TechRoach)
 # =============================================================================
+#  CONFIGURACIÓN ACTUAL DEL ROBOT: solo DHT11 (GPIO4) y MQ-7 por su salida
+#  digital DO (GPIO8). MQ-2, LDR, PIR y piezoeléctrico están desactivados
+#  (habilitado: false): sus pines no se configuran ni se leen.
+#
 #  La Raspberry Pi NO tiene entradas analógicas: los sensores analógicos
 #  (MQ-2, MQ-7, LDR y batería) se leen con un ADS1115 (ADC de 16 bits por
 #  I2C, dirección 0x48) en el mismo bus que el MLX90640.
@@ -237,6 +241,11 @@ sensores:
     curva_b: -1.518
     advertencia_ppm: 35          # Valor de referencia de exposición a CO
     alarma_ppm: 100
+
+  pir:
+    habilitado: false            # PIR HC-SR501 en GPIO25: true cuando esté conectado
+  vibracion:
+    habilitado: false            # Piezoeléctrico en GPIO20: true cuando esté conectado
 
   ldr:
     habilitado: false            # true cuando el LDR esté conectado al canal A2

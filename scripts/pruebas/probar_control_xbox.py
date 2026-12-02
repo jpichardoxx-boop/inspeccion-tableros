@@ -53,8 +53,13 @@ def main():
     if control is None:
         sys.exit("\nNo se encontró un control. Conéctalo por USB o empareja por Bluetooth.")
 
+    from robot.drivers.control_xbox import ejes_stick_derecho
+
+    eje_rx, eje_ry = ejes_stick_derecho(control, ecodes)
+    if eje_rx != ecodes.ABS_RX:
+        print("  (gamepad genérico: stick derecho en los ejes Z/RZ)")
     rangos = {}
-    for codigo in (ecodes.ABS_X, ecodes.ABS_Y, ecodes.ABS_RX, ecodes.ABS_RY):
+    for codigo in (ecodes.ABS_X, ecodes.ABS_Y, eje_rx, eje_ry):
         try:
             info = control.absinfo(codigo)
             rangos[codigo] = (info.min, info.max)
@@ -72,9 +77,9 @@ def main():
                     m.lx = v
                 elif ev.code == ecodes.ABS_Y:
                     m.ly = -v
-                elif ev.code == ecodes.ABS_RX:
+                elif ev.code == eje_rx:
                     m.rx = v
-                elif ev.code == ecodes.ABS_RY:
+                elif ev.code == eje_ry:
                     m.ry = -v
             elif ev.type == ecodes.EV_KEY and ev.value == 1:
                 print(f"\n  Botón: {nombres.get(ev.code, ecodes.BTN.get(ev.code, ev.code))}")

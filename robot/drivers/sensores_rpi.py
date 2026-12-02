@@ -174,7 +174,14 @@ class SensoresAmbienteRPi(DriverSensoresAmbiente):
             detalles.append(f"{tipo.upper()} GPIO{pines['dht22']['datos']}")
 
         # --- Entradas digitales -------------------------------------------
+        # PIR y vibración se pueden desactivar (sensores.<nombre>.habilitado);
+        # un sensor desactivado se trata como si su pin no existiera.
+        self.pines = pines = {n: v for n, v in pines.items()
+                              if not (n in ("pir", "vibracion")
+                                      and not cfg.get(n, {}).get("habilitado", True))}
         for nombre in ("pir", "vibracion", "mq2_digital", "mq7_digital"):
+            if nombre.endswith("_digital") and nombre[:-8] not in self.analogicos:
+                continue
             if nombre in pines:
                 # Las DO de los MQ son activas en bajo; PIR y vibración, en alto
                 pud = pigpio.PUD_UP if nombre.endswith("_digital") else pigpio.PUD_DOWN

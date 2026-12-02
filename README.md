@@ -276,6 +276,8 @@ La Raspberry Pi **no tiene entradas analógicas** (el ESP32 de TechRoach sí), p
 
 ### Sensores reales con DHT11 y MQ-7
 
+> Guía paso a paso para la Pi (conexiones, instalación, pruebas y control por Bluetooth): [docs/pasos_raspberry.md](docs/pasos_raspberry.md).
+
 La configuración por defecto corresponde a los sensores que hay hoy en el robot: **DHT11** (temperatura y humedad) y **MQ-7** (CO). Para leerlos de verdad basta con arrancar **sin** `ROBOT_SIM` (`python run.py` o el servicio `robot-inspeccion`, que ya trae `ROBOT_SIM=0`) y con `pigpiod` en ejecución.
 
 | Sensor | Pin del sensor | Raspberry Pi | Nota |
@@ -468,6 +470,8 @@ bluetoothctl
   trust XX:XX:XX:XX:XX:XX
   connect XX:XX:XX:XX:XX:XX
 ```
+**Celular como control (Android):** una app que emule un gamepad Bluetooth HID (por ejemplo *Gyro Gamepad: Android TV & PC*) se empareja igual y la Pi la ve como un control genérico; el stick derecho se acepta en RX/RY o Z/RZ. Pasos completos en [docs/pasos_raspberry.md](docs/pasos_raspberry.md).
+
 Verifica el control con `python scripts/pruebas/probar_control_xbox.py`. Si por Bluetooth los botones salen cambiados, instala el driver [xpadneo](https://github.com/atar-axis/xpadneo). Por USB funciona sin configuración.
 
 ---

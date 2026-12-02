@@ -80,6 +80,7 @@ def test_sensores_rpi_lee_ads1115_y_digitales(hardware_falso):
     s["dht22"]["habilitado"] = False
     s["ads1115"]["habilitado"] = True
     s["mq2"]["habilitado"] = s["ldr"]["habilitado"] = True   # todos los analógicos conectados
+    s["pir"]["habilitado"] = s["vibracion"]["habilitado"] = True
     drv = SensoresAmbienteRPi(hardware_falso, pines, s)
     assert drv.ads is not None
     hardware_falso.niveles[pines["pir"]["salida"]] = 1
@@ -146,7 +147,7 @@ def test_dht22_pigpio_decodifica_flancos(hardware_falso, monkeypatch):
 # ---------------------------------------------------------------------------
 #  Control Xbox con evdev falso
 # ---------------------------------------------------------------------------
-ECODES = SimpleNamespace(EV_ABS=3, EV_KEY=1, ABS_X=0, ABS_Y=1, ABS_RX=3, ABS_RY=4,
+ECODES = SimpleNamespace(EV_ABS=3, EV_KEY=1, ABS_X=0, ABS_Y=1, ABS_Z=2, ABS_RX=3, ABS_RY=4, ABS_RZ=5,
                          BTN_SOUTH=304, BTN_EAST=305, BTN_TL=310, BTN_TR=311,
                          BTN_SELECT=314, BTN_START=315)
 
@@ -172,6 +173,7 @@ def xbox():
         al_cambiar_modo=lambda m: registro["modo"].append(m))
     c._rangos = {ECODES.ABS_X: (-32768, 32767), ECODES.ABS_Y: (-32768, 32767),
                  ECODES.ABS_RX: (-32768, 32767), ECODES.ABS_RY: (-32768, 32767)}
+    c._eje_rx, c._eje_ry = ECODES.ABS_RX, ECODES.ABS_RY
     return c, registro, cfg
 
 
@@ -290,3 +292,46 @@ def test_config_por_defecto_mq7_digital_sin_ads1115(hardware_falso):
         estado, _ = proc.procesar(drv.leer())
     assert estado.mq7_nivel == ALARMA and estado.alarma and estado.bloqueo == "avance"
     assert estado.mq2_nivel == NORMAL                 # MQ-2 no conectado, no alarma
+
+
+class DispositivoFalso:
+    def __init__(self, ejes):
+        self.ejes = ejes
+
+    def capabilities(self):
+        return {ECODES.EV_ABS: [(e, None) for e in self.ejes]}
+
+
+def test_stick_derecho_xbox_y_gamepad_generico():
+    """Xbox usa RX/RY; muchas apps de celular (gamepad HID genérico) usan Z/RZ."""
+    from robot.drivers.control_xbox import ejes_stick_derecho
+
+    xbox = DispositivoFalso([ECODES.ABS_X, ECODES.ABS_Y, ECODES.ABS_Z, ECODES.ABS_RX,
+                             ECODES.ABS_RY, ECODES.ABS_RZ])
+    generico = DispositivoFalso([ECODES.ABS_X, ECODES.ABS_Y, ECODES.ABS_Z, ECODES.ABS_RZ])
+    assert ejes_stick_derecho(xbox, ECODES) == (ECODES.ABS_RX, ECODES.ABS_RY)
+    assert ejes_stick_derecho(generico, ECODES) == (ECODES.ABS_Z, ECODES.ABS_RZ)
+
+
+def test_gamepad_generico_modo_tanque_con_z_rz(xbox):
+    c, r, cfg = xbox
+    cfg["modo"] = "tanque"
+    c._eje_rx, c._eje_ry = ECODES.ABS_Z, ECODES.ABS_RZ
+    c._rangos[ECODES.ABS_Z] = c._rangos[ECODES.ABS_RZ] = (0, 255)
+    c._procesar_evento(ev(3, ECODES.ABS_Y, -32768), ECODES)
+    c._procesar_evento(ev(3, ECODES.ABS_RZ, 255), ECODES)        # stick derecho abajo
+    c._enviar_comando()
+    assert r["comandos"][-1] == ("tanque", 1.0, -1.0)
+
+
+def test_pir_y_vibracion_desactivados_no_se_configuran(hardware_falso):
+    from robot.drivers.sensores_rpi import SensoresAmbienteRPi
+
+    cfg = Configuracion()
+    pines, s = cfg.seccion("pines"), cfg.seccion("sensores")
+    s["dht22"]["habilitado"] = False
+    drv = SensoresAmbienteRPi(hardware_falso, pines, s)
+    hardware_falso.niveles[pines["pir"]["salida"]] = 1
+    d = drv.leer()
+    assert "pir" not in d
+    assert not any(cb.gpio == pines["vibracion"]["salida"] for cb in hardware_falso.callbacks)

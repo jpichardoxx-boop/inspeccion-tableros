@@ -110,6 +110,7 @@ agregar_boot "dtparam=i2c_arm=on"
 agregar_boot "dtparam=i2c_arm_baudrate=400000"   # MLX90640 necesita >= 400 kHz para 4 Hz
 agregar_boot "dtparam=audio=off"                 # libera el PWM por hardware
 agregar_boot "enable_uart=1"
+agregar_boot "dtparam=spi=off"                   # GPIO8 (CE0) se usa para el MQ-7 DO
 agregar_boot "camera_auto_detect=1"
 modprobe i2c-dev || true
 grep -q "^i2c-dev" /etc/modules || echo "i2c-dev" >> /etc/modules
