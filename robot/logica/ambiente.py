@@ -1,6 +1,6 @@
 """Procesamiento de los sensores ambientales reutilizados del proyecto TechRoach.
 
-Sensores: DHT22 (temperatura y humedad), MQ-2 (gases inflamables), MQ-7 (CO),
+Sensores: DHT11 o DHT22 (temperatura y humedad), MQ-2 (gases inflamables), MQ-7 (CO),
 PIR (presencia), piezoeléctrico (impactos/caídas) y LDR (luz).
 
 Respuestas automáticas (mismas reglas de TechRoach):
@@ -174,6 +174,41 @@ def decodificar_dht22(duraciones_alto_us: list[int]) -> tuple[float, float]:
     return temperatura, humedad
 
 
+def decodificar_dht11(duraciones_alto_us: list[int]) -> tuple[float, float]:
+    """Convierte los 40 pulsos en alto del DHT11 en (temperatura °C, humedad %).
+
+    Mismo protocolo de un hilo que el DHT22, pero otro formato de datos:
+    byte 0 = humedad entera, byte 1 = humedad decimal, byte 2 = temperatura
+    entera, byte 3 = temperatura decimal (bit 7 = signo en las versiones que
+    lo reportan), byte 4 = suma de verificación. Resolución típica: 1 °C y 1 %.
+    """
+    if len(duraciones_alto_us) < 40:
+        raise ValueError(f"DHT11: se recibieron {len(duraciones_alto_us)} bits de 40")
+    bits = [1 if d > 50 else 0 for d in duraciones_alto_us[-40:]]
+    datos = [int("".join(map(str, bits[i:i + 8])), 2) for i in range(0, 40, 8)]
+    if (sum(datos[:4]) & 0xFF) != datos[4]:
+        raise ValueError("DHT11: error de suma de verificación")
+    humedad = datos[0] + datos[1] / 10.0
+    temperatura = datos[2] + (datos[3] & 0x7F) / 10.0
+    if datos[3] & 0x80:
+        temperatura = -temperatura
+    if not (0.0 <= humedad <= 100.0 and -20.0 <= temperatura <= 60.0):
+        raise ValueError("DHT11: lectura fuera de rango")
+    return temperatura, humedad
+
+
+TIPOS_DHT = {"dht11": decodificar_dht11, "dht22": decodificar_dht22}
+
+
+def decodificar_dht(duraciones_alto_us: list[int], tipo: str = "dht22") -> tuple[float, float]:
+    """Decodifica una trama del DHT11 o del DHT22 según ``tipo``."""
+    try:
+        decodificar = TIPOS_DHT[str(tipo).lower()]
+    except KeyError:
+        raise ValueError(f"Tipo de DHT desconocido: {tipo} (use dht11 o dht22)") from None
+    return decodificar(duraciones_alto_us)
+
+
 # ----------------------------------------------------------------------------
 #  Procesador principal
 # ----------------------------------------------------------------------------
@@ -270,7 +305,7 @@ class ProcesadorAmbiente:
         eventos: list[Evento] = []
         e.avisos = []
 
-        # --- Temperatura y humedad (DHT22) --------------------------------
+        # --- Temperatura y humedad (DHT11 / DHT22) --------------------------------
         if crudo.get("temperatura") is not None:
             e.temperatura = crudo["temperatura"]
         if crudo.get("humedad") is not None:
