@@ -205,3 +205,26 @@ def test_robot_ignora_lecturas_viejas(robot_sim):
 def test_robot_sin_esp32_no_cambia_nada(robot_sim):
     assert robot_sim.esp32 is None
     assert robot_sim._crudo_esp32() is None
+
+
+# ----------------------------------------------------------------------------
+#  Sensores activos: la interfaz oculta los que no están instalados
+# ----------------------------------------------------------------------------
+def test_sensores_activos_configuracion_del_robot(robot_sim):
+    robot_sim.aplicar_configuracion({"esp32.habilitado": True})
+    act = robot_sim.sensores_activos()
+    # Config. actual: DHT11 y MQ-7 en el ESP32; MQ-2, LDR, PIR y piezo apagados
+    assert act["temperatura"] and act["mq7"]
+    assert not (act["mq2"] or act["luz"] or act["pir"] or act["vibracion"])
+
+
+def test_pagina_ambiente_oculta_sensores_desactivados(robot_sim):
+    from robot.web.app import crear_app
+
+    app, _ = crear_app(robot_sim)
+    html = app.test_client().get("/ambiente").get_data(as_text=True)
+    assert "Monóxido de carbono MQ-7" in html
+    assert "Presencia (PIR)" not in html and "Poca luz (LDR)" not in html
+    assert '"mq2": false' in html
+    cfg = app.test_client().get("/configuracion").get_data(as_text=True)
+    assert "sensores.mq2.alarma_ppm" not in cfg and "sensores.mq7.alarma_ppm" in cfg

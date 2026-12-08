@@ -37,10 +37,17 @@
     graficas.th = new Chart($("graf-th"), base(
       [serie("Temperatura (°C)", "#ff8a5b", "y"), serie("Humedad (%)", "#3fa7ff", "y2")],
       { y: eje("°C", "#ff8a5b"), y2: eje("% HR", "#3fa7ff", "right") }));
+    const act = window.SENSORES_ACTIVOS || {};
+    const conMq2 = act.mq2 !== false;
     graficas.gas = new Chart($("graf-gas"), base(
       [serie("MQ-2 (ppm)", "#fca311", "y"), serie("MQ-7 CO (ppm)", "#e74c3c", "y2"),
         serie("Alarma MQ-2", "#fca311", "y", [6, 4]), serie("Alarma MQ-7", "#e74c3c", "y2", [6, 4])],
-      { y: eje("MQ-2 ppm", "#fca311"), y2: eje("CO ppm", "#e74c3c", "right") }));
+      { y: { ...eje("MQ-2 ppm", "#fca311"), display: conMq2 }, y2: eje("CO ppm", "#e74c3c", conMq2 ? "right" : "left") }));
+    if (!conMq2) {
+      // MQ-2 no instalado: ocultar sus series y su leyenda
+      [0, 2].forEach((i) => { graficas.gas.data.datasets[i].hidden = true; });
+      graficas.gas.options.plugins.legend.labels.filter = (item) => !item.text.includes("MQ-2");
+    }
   }
 
   function agregarPunto(p) {
@@ -104,8 +111,8 @@
   Robot.escuchar("config", (cfg) => {
     $("r-hum").textContent = cfg["respuestas.humedad_alta_pct"];
     $("r-fh").textContent = Math.round(cfg["respuestas.factor_humedad"] * 100);
-    $("r-fp").textContent = Math.round(cfg["respuestas.factor_presencia"] * 100);
-    $("r-dp").textContent = cfg["respuestas.duracion_presencia_s"];
+    if ($("r-fp")) $("r-fp").textContent = Math.round(cfg["respuestas.factor_presencia"] * 100);
+    if ($("r-dp")) $("r-dp").textContent = cfg["respuestas.duracion_presencia_s"];
   });
   Robot.escuchar("ambiente_evento", () => cargarEventos());
   Robot.escuchar("seguridad", () => cargarEventos());

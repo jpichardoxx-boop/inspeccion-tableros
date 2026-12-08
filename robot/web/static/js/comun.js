@@ -93,8 +93,9 @@ const Robot = (() => {
     chip("est-ambiente", a.temperatura == null ? "sin dato"
       : `${a.temperatura.toFixed(1)} °C · ${a.humedad == null ? "—" : Math.round(a.humedad)} %`,
       a.humedad_alta ? "aviso" : null);
-    const peor = [a.mq2_nivel, a.mq7_nivel].includes("alarma") ? "alarma"
-      : [a.mq2_nivel, a.mq7_nivel].includes("advertencia") ? "advertencia" : "normal";
+    const act = a.activos || {};
+    const niveles = [act.mq2 === false ? "normal" : a.mq2_nivel, act.mq7 === false ? "normal" : a.mq7_nivel];
+    const peor = niveles.includes("alarma") ? "alarma" : niveles.includes("advertencia") ? "advertencia" : "normal";
     chip("est-gas", a.calentando ? `calentando ${a.calentamiento_restante_s} s`
       : a.mq2_ppm == null && a.mq7_ppm == null ? (peor === "normal" ? "sin dato" : peor.toUpperCase())
       : peor === "normal" ? "OK" : peor.toUpperCase(), a.calentando ? null : NIVEL_CHIP[peor]);
@@ -239,20 +240,24 @@ function pintarSensores(contenedor, a) {
   // Sensores del ESP32 (DHT11 + MQ-7 por UART), si está conectado y enviando
   const esp = a.esp32 && a.esp32.vigente ? a.esp32 : null;
   // Si el ESP32 está habilitado pero no llegan líneas, decirlo en la tarjeta
+  // (el motivo completo se ve en Configuración → Módulo ESP32)
   const sinEsp = a.esp32 && !a.esp32.vigente
-    ? ` · ESP32 sin datos${a.esp32.error ? ": " + a.esp32.error : ""}` : "";
+    ? (a.esp32.error ? " · ESP32: puerto no disponible" : " · ESP32 sin datos") : "";
   const fuenteTH = esp ? (esp.error_dht ? "DHT11 (ESP32) · ERR_DHT" : "DHT11 (ESP32)") : `DHT11${sinEsp}`;
   const subCO = esp && esp.co_adc != null ? ` · ADC ${esp.co_adc}` : sinEsp;
+  // Solo se muestran los sensores activos en config.yaml (a.activos)
+  const act = a.activos || {};
+  const usar = (clave) => act[clave] !== false;
   const tarjetas = [
-    ["Temperatura", `${n(a.temperatura, 1)} °C`, fuenteTH, a.temperatura == null ? null : esp && esp.error_dht ? "advertencia" : "ok"],
-    ["Humedad", `${n(a.humedad)} %`, a.humedad_alta ? "alta → velocidad reducida" : fuenteTH, a.humedad == null ? null : a.humedad_alta ? "advertencia" : "ok"],
-    ["Gas inflamable", `${n(a.mq2_ppm)} ppm`, `MQ-2 · ${subGas(a.mq2_nivel)}`, nivelGas(a.mq2_nivel)],
-    ["Monóxido de carbono", `${n(a.mq7_ppm)} ppm`, `MQ-7${esp ? " (ESP32)" : ""}${subCO} · ${subGas(a.mq7_nivel)}`, nivelGas(a.mq7_nivel)],
-    ["Luz", `${n(a.luz_pct)} %`, a.oscuro ? "oscuro → iluminación ON" : "LDR", a.oscuro ? "info" : a.luz_pct == null ? null : "ok"],
-    ["Presencia", a.pir == null ? "—" : a.presencia ? "DETECTADA" : "libre", "PIR (con el robot detenido)", a.presencia ? "advertencia" : a.pir == null ? null : "ok"],
-    ["Impactos", n(a.impactos), a.impacto_reciente ? "¡impacto reciente!" : "Piezoeléctrico", a.impacto_reciente ? "alarma" : "ok"],
-    ["Batería", a.bateria_v == null ? "sin dato" : `${n(a.bateria_v, 2)} V`, "ADS1115 canal A3", a.bateria_v == null ? null : "ok"],
+    ["Temperatura", `${n(a.temperatura, 1)} °C`, fuenteTH, a.temperatura == null ? null : esp && esp.error_dht ? "advertencia" : "ok", "temperatura"],
+    ["Humedad", `${n(a.humedad)} %`, a.humedad_alta ? "alta → velocidad reducida" : fuenteTH, a.humedad == null ? null : a.humedad_alta ? "advertencia" : "ok", "temperatura"],
+    ["Gas inflamable", `${n(a.mq2_ppm)} ppm`, `MQ-2 · ${subGas(a.mq2_nivel)}`, nivelGas(a.mq2_nivel), "mq2"],
+    ["Monóxido de carbono", `${n(a.mq7_ppm)} ppm`, `MQ-7${esp ? " (ESP32)" : ""}${subCO} · ${subGas(a.mq7_nivel)}`, nivelGas(a.mq7_nivel), "mq7"],
+    ["Luz", `${n(a.luz_pct)} %`, a.oscuro ? "oscuro → iluminación ON" : "LDR", a.oscuro ? "info" : a.luz_pct == null ? null : "ok", "luz"],
+    ["Presencia", a.pir == null ? "—" : a.presencia ? "DETECTADA" : "libre", "PIR (con el robot detenido)", a.presencia ? "advertencia" : a.pir == null ? null : "ok", "pir"],
+    ["Impactos", n(a.impactos), a.impacto_reciente ? "¡impacto reciente!" : "Piezoeléctrico", a.impacto_reciente ? "alarma" : "ok", "vibracion"],
+    ["Batería", a.bateria_v == null ? "sin dato" : `${n(a.bateria_v, 2)} V`, "ADS1115 canal A3", a.bateria_v == null ? null : "ok", "bateria"],
   ];
-  contenedor.innerHTML = tarjetas.map(([t, v, sub, nivel]) =>
+  contenedor.innerHTML = tarjetas.filter((x) => usar(x[4])).map(([t, v, sub, nivel]) =>
     `<div class="sensor"${nivel ? ` data-nivel="${nivel}"` : ""}><span>${t}</span><b>${v}</b><small>${escaparHTML(sub)}</small></div>`).join("");
 }

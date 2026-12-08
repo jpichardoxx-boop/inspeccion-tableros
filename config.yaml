@@ -180,13 +180,15 @@ interfaz:
 # -----------------------------------------------------------------------------
 bateria:
   celdas: 2
+  mostrar: true                  # false = ocultar la batería en la interfaz (sin ADS1115 no hay dato)
 
 # =============================================================================
 #  SENSORES AMBIENTALES (reutilizados del proyecto TechRoach)
 # =============================================================================
-#  CONFIGURACIÓN ACTUAL DEL ROBOT: solo DHT11 (GPIO4) y MQ-7 por su salida
-#  digital DO (GPIO8). MQ-2, LDR, PIR y piezoeléctrico están desactivados
-#  (habilitado: false): sus pines no se configuran ni se leen.
+#  CONFIGURACIÓN ACTUAL DEL ROBOT: DHT11 y MQ-7 conectados al ESP32 (sección
+#  esp32 más abajo). MQ-2, LDR, PIR y piezoeléctrico están desactivados
+#  (habilitado: false): sus pines no se leen y la interfaz no los muestra.
+#  Para volver a usar uno, cambia su habilitado a true y reinicia el robot.
 #
 #  La Raspberry Pi NO tiene entradas analógicas: los sensores analógicos
 #  (MQ-2, MQ-7, LDR y batería) se leen con un ADS1115 (ADC de 16 bits por
@@ -214,7 +216,8 @@ sensores:
     divisor_bateria: 3.128       # (10 kΩ + 4.7 kΩ) / 4.7 kΩ
 
   dht22:                         # Sensor de temperatura y humedad (DHT11 o DHT22)
-    habilitado: true
+    # false: el DHT11 está en el ESP32, no en el GPIO4 de la Pi
+    habilitado: false
     tipo: "dht11"                # dht11 | dht22  (el robot usa un DHT11)
     periodo_s: 3.0               # DHT11: máx. 1 lectura/s; DHT22: máx. 1 lectura cada 2 s
 

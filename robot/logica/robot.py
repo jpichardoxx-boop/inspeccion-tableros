@@ -483,6 +483,7 @@ class Robot:
             amb["salidas"] = {"buzzer": buzzer, "led_alarma": led, "iluminacion": estado.oscuro}
             amb["impacto_reciente"] = impacto_reciente
             amb["esp32"] = self._resumen_esp32()
+            amb["activos"] = self.sensores_activos()
             self.ambiente = amb
 
             if ahora - t_historial >= 1.0:
@@ -614,6 +615,27 @@ class Robot:
                                            float(s.get("mq7_vref", 3.3)),
                                            float(s.get("mq7_divisor", 1.0)))
         return crudo
+
+    def sensores_activos(self) -> dict[str, bool]:
+        """Qué sensores ambientales están instalados (según config.yaml).
+
+        La interfaz solo muestra las tarjetas, gráficas y respuestas de los
+        sensores activos. Para volver a mostrar uno basta con poner su
+        ``habilitado: true`` en ``config.yaml``; los drivers siguen intactos.
+        """
+        s = self.cfg.seccion("sensores")
+        e = self.cfg.seccion("esp32")
+        esp = bool(e.get("habilitado", False))
+        hab = lambda nombre: bool((s.get(nombre) or {}).get("habilitado", True))  # noqa: E731
+        return {
+            "temperatura": hab("dht22") or esp,
+            "mq2": hab("mq2"),
+            "mq7": hab("mq7") or (esp and bool((e.get("sensores") or {}).get("usar_mq7", True))),
+            "luz": hab("ldr"),
+            "pir": hab("pir"),
+            "vibracion": hab("vibracion"),
+            "bateria": bool(self.cfg.get("bateria.mostrar", True)),
+        }
 
     def _resumen_esp32(self) -> dict | None:
         """Datos del ESP32 para la interfaz (None si el módulo no está activo)."""

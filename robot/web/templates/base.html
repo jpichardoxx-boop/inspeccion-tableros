@@ -43,7 +43,9 @@
 
   <div class="barra-estado" role="status" aria-live="polite">
     <span class="chip" id="est-conexion" data-nivel="mal"><svg class="ico"><use href="#i-red"/></svg><span class="chip-etq">Conexión</span><b>Conectando…</b></span>
+    {% if activos.bateria %}
     <span class="chip" id="est-bateria"><svg class="ico"><use href="#i-bateria"/></svg><span class="chip-etq">Batería</span><b>sin dato</b></span>
+    {% endif %}
     <span class="chip" id="est-oruga-izq"><svg class="ico"><use href="#i-oruga"/></svg><span class="chip-etq">Oruga izq.</span><b>— m/s</b></span>
     <span class="chip" id="est-oruga-der"><svg class="ico"><use href="#i-oruga"/></svg><span class="chip-etq">Oruga der.</span><b>— m/s</b></span>
     <span class="chip" id="est-cpu"><svg class="ico"><use href="#i-cpu"/></svg><span class="chip-etq">CPU</span><b>— %</b></span>
