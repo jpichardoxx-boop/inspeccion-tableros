@@ -38,7 +38,7 @@ from ..datos.reporte_pdf import generar_reporte
 from ..drivers.control_xbox import ControlXboxEvdev
 from ..drivers.audio import TransmisorAudio, crear_audio
 from ..drivers.camara_visible import orientar_cuadro
-from ..drivers.esp32_uart import Esp32Uart
+from ..drivers.esp32_uart import Esp32Uart, adc_a_voltaje
 from ..drivers.fabrica import crear_drivers, cuentas_por_vuelta
 from ..drivers.sistema import MonitorSistema
 from . import imagen_termica as imagen
@@ -136,6 +136,12 @@ class Robot:
         self.clientes = 0
         self.bateria_v: float | None = None
         self.esp32: Esp32Uart | None = None
+        # Última lectura de sensores enviada por el ESP32 (DHT11 + MQ-7)
+        self.esp32_sensores: dict | None = None
+        self._t_esp32_sensores = 0.0      # cuándo llegó cualquier línea de sensores
+        self._t_esp32_th = 0.0            # cuándo llegó la última T/H válida
+        self._esp32_th: tuple[float, float] | None = None
+        self.errores_dht_esp32 = 0
         self.xbox: ControlXboxEvdev | None = None
         self._activo = threading.Event()
         self._hilos: list[threading.Thread] = []
@@ -430,15 +436,22 @@ class Robot:
             inicio = time.monotonic()
             periodo = float(self.cfg.get("sensores.periodo_s", 0.5))
             drv = self.drivers.ambiente
-            if not drv.disponible:
+            extra_esp32 = self._crudo_esp32()
+            if not drv.disponible and extra_esp32 is None:
                 time.sleep(1.0)
                 continue
-            try:
-                crudo = drv.leer()
-            except Exception:
-                log.exception("Error leyendo sensores ambientales")
-                time.sleep(1.0)
-                continue
+            crudo: dict = {}
+            if drv.disponible:
+                try:
+                    crudo = drv.leer()
+                except Exception:
+                    log.exception("Error leyendo sensores ambientales")
+                    if extra_esp32 is None:
+                        time.sleep(1.0)
+                        continue
+            if extra_esp32:
+                # Las lecturas del ESP32 tienen prioridad sobre las de la Pi
+                crudo.update({k: v for k, v in extra_esp32.items() if v is not None})
             for gas, voltajes in self._voltajes_mq.items():
                 if crudo.get(f"v_{gas}") is not None:
                     voltajes.append(crudo[f"v_{gas}"])
@@ -469,6 +482,7 @@ class Robot:
             amb = estado.a_dict()
             amb["salidas"] = {"buzzer": buzzer, "led_alarma": led, "iluminacion": estado.oscuro}
             amb["impacto_reciente"] = impacto_reciente
+            amb["esp32"] = self._resumen_esp32()
             self.ambiente = amb
 
             if ahora - t_historial >= 1.0:
@@ -550,7 +564,7 @@ class Robot:
     def _iniciar_esp32(self) -> None:
         e = self.cfg.seccion("esp32")
         self.esp32 = Esp32Uart(e.get("puerto", "/dev/serial0"), int(e.get("baudios", 115200)),
-                               self._mensaje_esp32)
+                               self._mensaje_esp32, float(e.get("tiempo_conexion_s", 5.0)))
         try:
             self.esp32.iniciar()
         except ImportError:
@@ -564,10 +578,57 @@ class Robot:
                 self.bateria_v = float(msg["v"])
             except (KeyError, TypeError, ValueError):
                 pass
+        elif tipo == "sensores":
+            ahora = time.monotonic()
+            self.esp32_sensores = msg
+            self._t_esp32_sensores = ahora
+            if msg.get("error_dht"):
+                self.errores_dht_esp32 += 1
+            elif msg.get("temperatura") is not None and msg.get("humedad") is not None:
+                self._esp32_th = (msg["temperatura"], msg["humedad"])
+                self._t_esp32_th = ahora
         elif tipo == "paro":
             self.paro_emergencia()
         elif tipo == "log":
             log.info("ESP32: %s", msg.get("msg", ""))
+
+    def _crudo_esp32(self) -> dict | None:
+        """Lecturas del ESP32 en el formato crudo de los drivers (None si no hay vigentes).
+
+        * Si el DHT11 falla (``ERR_DHT``) se conserva la última T/H válida
+          durante ``esp32.sensores.vigencia_th_s``; después vale None.
+        * El ADC del MQ-7 se convierte a voltaje para que el procesador
+          ambiental calcule ppm, niveles y alarmas como con el ADS1115.
+        """
+        if self.esp32 is None or self.esp32_sensores is None:
+            return None
+        s = self.cfg.seccion("esp32").get("sensores", {}) or {}
+        ahora = time.monotonic()
+        if ahora - self._t_esp32_sensores > float(s.get("vigencia_s", 6.0)):
+            return None
+        crudo: dict = {}
+        if self._esp32_th and ahora - self._t_esp32_th <= float(s.get("vigencia_th_s", 15.0)):
+            crudo["temperatura"], crudo["humedad"] = self._esp32_th
+        if s.get("usar_mq7", True):
+            crudo["v_mq7"] = adc_a_voltaje(self.esp32_sensores.get("co_adc"),
+                                           float(s.get("mq7_vref", 3.3)),
+                                           float(s.get("mq7_divisor", 1.0)))
+        return crudo
+
+    def _resumen_esp32(self) -> dict | None:
+        """Datos del ESP32 para la interfaz (None si el módulo no está activo)."""
+        if self.esp32 is None:
+            return None
+        vigente = self._crudo_esp32() is not None
+        m = self.esp32_sensores or {}
+        return {
+            "conectado": self.esp32.conectado,
+            "vigente": vigente,
+            "co_adc": m.get("co_adc") if vigente else None,
+            "error_dht": bool(m.get("error_dht")) if vigente else None,
+            "errores_dht": self.errores_dht_esp32,
+            "edad_s": round(time.monotonic() - self._t_esp32_sensores, 1) if m else None,
+        }
 
     # ------------------------------------------------------------ configuración
     def aplicar_configuracion(self, cambios: dict) -> dict:
@@ -587,6 +648,8 @@ class Robot:
                 self.esp32.detener()
                 self.esp32 = None
                 self.bateria_v = None
+                self.esp32_sensores = None
+                self._esp32_th = None
             if self.cfg.get("esp32.habilitado"):
                 self._iniciar_esp32()
         self._publicar("config", self.cfg.editables())

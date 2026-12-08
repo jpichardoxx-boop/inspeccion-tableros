@@ -187,11 +187,11 @@
 
   <!-- ESP32 -->
   <article class="panel">
-    <header class="panel-cab"><h2>Módulo ESP32-S3 (opcional)</h2><span class="der" id="estado-esp32"></span></header>
+    <header class="panel-cab"><h2>Módulo ESP32 (sensores DHT11 + MQ-7)</h2><span class="der" id="estado-esp32"></span></header>
     <div class="panel-cuerpo">
       <label class="interruptor" style="margin-bottom:12px"><input type="checkbox" data-clave="esp32.habilitado"><span class="pista"></span>Habilitar comunicación UART con el ESP32</label>
       <div class="campo"><label for="puerto">Puerto serie</label><input type="text" id="puerto" data-clave="esp32.puerto"></div>
-      <p class="ayuda">Protocolo JSON por línea a 115200 baud. El ESP32 puede reportar el voltaje de la batería (<code>{"t":"bateria","v":7.6}</code>) y un botón de paro físico (<code>{"t":"paro"}</code>). El robot funciona completo sin él.</p>
+      <p class="ayuda">UART a 115200 baud, una línea cada 2 s: <code>T=25.3;H=60.0;CO=1234</code> (o <code>ERR_DHT;CO=1234</code> si falla el DHT11). Las lecturas aparecen en <a href="/ambiente">Monitoreo ambiental</a>. Conexión: ESP32 GPIO17 → Pi pin 10, ESP32 GPIO16 ← Pi pin 8, GND común. También acepta los mensajes JSON de batería (<code>{"t":"bateria","v":7.6}</code>) y paro (<code>{"t":"paro"}</code>). El robot funciona completo sin él.</p>
     </div>
   </article>
 

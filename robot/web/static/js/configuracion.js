@@ -100,7 +100,7 @@
     const e = d.esp32 || {};
     $("estado-esp32").innerHTML = e.habilitado === false || !e.puerto
       ? '<span class="estado-comp">Deshabilitado</span>'
-      : `<span class="estado-comp" style="--c:${e.conectado ? "var(--ok)" : "var(--aviso)"}">${e.conectado ? "Conectado" : "Sin respuesta"}${e.error ? " · " + escaparHTML(e.error) : ""}</span>`;
+      : `<span class="estado-comp" style="--c:${e.conectado ? "var(--ok)" : "var(--aviso)"}">${e.conectado ? "Conectado" : "Sin respuesta"}${e.lineas_validas != null ? ` · ${e.lineas_validas} líneas OK, ${e.lineas_descartadas} descartadas` : ""}${e.error ? " · " + escaparHTML(e.error) : ""}</span>`;
   }
   $("btn-diag").addEventListener("click", diagnostico);
 

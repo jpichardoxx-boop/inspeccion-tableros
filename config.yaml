@@ -270,13 +270,29 @@ control_xbox:
   expo: 0.35                     # Curva de respuesta: más fino cerca del centro
 
 # -----------------------------------------------------------------------------
-#  ESP32-S3 opcional por UART (JSON por línea). DESACTIVADO por defecto:
-#  el robot funciona completo sin él.
+#  ESP32 por UART: sensores DHT11 (temperatura/humedad) y MQ-7 (CO).
+#  Firmware: firmware/esp32_sensores/esp32_sensores.ino
+#  Formato: "T=25.3;H=60.0;CO=1234\n" o "ERR_DHT;CO=1234\n" cada 2 s.
+#  Conexión: ESP32 GPIO17 (TX2) -> Pi pin 10 (GPIO15, RX)
+#            ESP32 GPIO16 (RX2) <- Pi pin 8  (GPIO14, TX)
+#            GND ESP32          -- Pi pin 6  (GND)
+#  Si el ESP32 no está conectado, el robot sigue funcionando sin él.
+#  También acepta los mensajes JSON de firmware/esp32_ejemplo (batería, paro).
 # -----------------------------------------------------------------------------
 esp32:
-  habilitado: false
+  habilitado: true
   puerto: "/dev/serial0"
   baudios: 115200
+  tiempo_conexion_s: 5.0         # Sin líneas durante este tiempo = desconectado
+  sensores:
+    vigencia_s: 6.0              # Lecturas más viejas que esto se ignoran
+    vigencia_th_s: 15.0          # Tras ERR_DHT se conserva la última T/H este tiempo
+    usar_mq7: true               # Usar el MQ-7 del ESP32 (reemplaza al canal A1 del ADS1115)
+    mq7_vref: 3.3                # Voltaje de referencia del ADC del ESP32 (0-4095)
+    # Divisor entre la salida AO del MQ-7 y el GPIO32 del ESP32:
+    #   1.0 = sin divisor (AO nunca pasa de 3.3 V)
+    #   1.5 = divisor 10 kΩ / 20 kΩ (módulo alimentado a 5 V)  <- recomendado
+    mq7_divisor: 1.0
 
 # -----------------------------------------------------------------------------
 #  Reporte PDF

@@ -236,11 +236,15 @@ function pintarSensores(contenedor, a) {
   const n = (v, d = 0) => (v == null ? "—" : Number(v).toFixed(d));
   const nivelGas = (nivel) => (a.calentando ? "info" : { normal: "ok", advertencia: "advertencia", alarma: "alarma" }[nivel]);
   const subGas = (nivel) => (a.calentando ? `calentando (${a.calentamiento_restante_s} s)` : nivel);
+  // Sensores del ESP32 (DHT11 + MQ-7 por UART), si está conectado y enviando
+  const esp = a.esp32 && a.esp32.vigente ? a.esp32 : null;
+  const fuenteTH = esp ? (esp.error_dht ? "DHT11 (ESP32) · ERR_DHT" : "DHT11 (ESP32)") : "DHT22";
+  const subCO = esp && esp.co_adc != null ? ` · ADC ${esp.co_adc}` : "";
   const tarjetas = [
-    ["Temperatura", `${n(a.temperatura, 1)} °C`, "DHT22", a.temperatura == null ? null : "ok"],
-    ["Humedad", `${n(a.humedad)} %`, a.humedad_alta ? "alta → velocidad reducida" : "DHT22", a.humedad == null ? null : a.humedad_alta ? "advertencia" : "ok"],
+    ["Temperatura", `${n(a.temperatura, 1)} °C`, fuenteTH, a.temperatura == null ? null : esp && esp.error_dht ? "advertencia" : "ok"],
+    ["Humedad", `${n(a.humedad)} %`, a.humedad_alta ? "alta → velocidad reducida" : fuenteTH, a.humedad == null ? null : a.humedad_alta ? "advertencia" : "ok"],
     ["Gas inflamable", `${n(a.mq2_ppm)} ppm`, `MQ-2 · ${subGas(a.mq2_nivel)}`, nivelGas(a.mq2_nivel)],
-    ["Monóxido de carbono", `${n(a.mq7_ppm)} ppm`, `MQ-7 · ${subGas(a.mq7_nivel)}`, nivelGas(a.mq7_nivel)],
+    ["Monóxido de carbono", `${n(a.mq7_ppm)} ppm`, `MQ-7${esp ? " (ESP32)" : ""}${subCO} · ${subGas(a.mq7_nivel)}`, nivelGas(a.mq7_nivel)],
     ["Luz", `${n(a.luz_pct)} %`, a.oscuro ? "oscuro → iluminación ON" : "LDR", a.oscuro ? "info" : a.luz_pct == null ? null : "ok"],
     ["Presencia", a.pir == null ? "—" : a.presencia ? "DETECTADA" : "libre", "PIR (con el robot detenido)", a.presencia ? "advertencia" : a.pir == null ? null : "ok"],
     ["Impactos", n(a.impactos), a.impacto_reciente ? "¡impacto reciente!" : "Piezoeléctrico", a.impacto_reciente ? "alarma" : "ok"],
