@@ -238,8 +238,11 @@ function pintarSensores(contenedor, a) {
   const subGas = (nivel) => (a.calentando ? `calentando (${a.calentamiento_restante_s} s)` : nivel);
   // Sensores del ESP32 (DHT11 + MQ-7 por UART), si está conectado y enviando
   const esp = a.esp32 && a.esp32.vigente ? a.esp32 : null;
-  const fuenteTH = esp ? (esp.error_dht ? "DHT11 (ESP32) · ERR_DHT" : "DHT11 (ESP32)") : "DHT22";
-  const subCO = esp && esp.co_adc != null ? ` · ADC ${esp.co_adc}` : "";
+  // Si el ESP32 está habilitado pero no llegan líneas, decirlo en la tarjeta
+  const sinEsp = a.esp32 && !a.esp32.vigente
+    ? ` · ESP32 sin datos${a.esp32.error ? ": " + a.esp32.error : ""}` : "";
+  const fuenteTH = esp ? (esp.error_dht ? "DHT11 (ESP32) · ERR_DHT" : "DHT11 (ESP32)") : `DHT11${sinEsp}`;
+  const subCO = esp && esp.co_adc != null ? ` · ADC ${esp.co_adc}` : sinEsp;
   const tarjetas = [
     ["Temperatura", `${n(a.temperatura, 1)} °C`, fuenteTH, a.temperatura == null ? null : esp && esp.error_dht ? "advertencia" : "ok"],
     ["Humedad", `${n(a.humedad)} %`, a.humedad_alta ? "alta → velocidad reducida" : fuenteTH, a.humedad == null ? null : a.humedad_alta ? "advertencia" : "ok"],

@@ -157,6 +157,7 @@ def test_callback_con_error_no_detiene_el_hilo():
 # ----------------------------------------------------------------------------
 class Esp32Falso:
     conectado = True
+    error = ""
 
     def estado(self):
         return {"puerto": "falso", "conectado": True, "error": ""}

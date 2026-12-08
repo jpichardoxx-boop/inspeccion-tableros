@@ -623,6 +623,7 @@ class Robot:
         m = self.esp32_sensores or {}
         return {
             "conectado": self.esp32.conectado,
+            "error": self.esp32.error,
             "vigente": vigente,
             "co_adc": m.get("co_adc") if vigente else None,
             "error_dht": bool(m.get("error_dht")) if vigente else None,
