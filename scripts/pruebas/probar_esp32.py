@@ -63,7 +63,7 @@ def abrir_puerto(puerto: str, baudios: int):
     except ImportError:
         sys.exit("ERROR: falta pyserial. Ejecuta:  pip install pyserial")
     try:
-        return serial.Serial(puerto, baudios, timeout=5)
+        return serial.Serial(puerto, baudios, timeout=5, rtscts=False, xonxoff=False, dsrdtr=False)
     except Exception as e:  # serial.SerialException, PermissionError...
         sys.exit(f"ERROR: no se pudo abrir {puerto}: {e}\n"
                  "  - ¿Activaste el UART en raspi-config (login shell No, hardware Sí)?\n"

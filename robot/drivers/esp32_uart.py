@@ -174,7 +174,11 @@ class Esp32Uart:
         import serial  # pyserial, importación diferida
 
         try:
-            self._serial = serial.Serial(self.puerto, self.baudios, timeout=0.2)
+            # Modo crudo (pyserial ya configura el puerto en raw, como
+            # "stty raw -echo") y SIN control de flujo: el ESP32 solo usa TX/RX.
+            self._serial = serial.Serial(self.puerto, self.baudios, timeout=0.2,
+                                         rtscts=False, xonxoff=False, dsrdtr=False)
+            self._serial.reset_input_buffer()     # descarta basura del arranque
         except Exception as e:
             self.error = str(e)
             self._serial = None
