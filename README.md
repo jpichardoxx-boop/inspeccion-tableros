@@ -33,7 +33,7 @@ Además reutiliza los **sensores ambientales del proyecto anterior, TechRoach** 
 11. [Control Xbox](#control-xbox)
 12. [Calibración del diámetro de la rueda](#calibración-del-diámetro-de-la-rueda)
 13. [Pruebas](#pruebas)
-14. [ESP32-S3 opcional](#esp32-s3-opcional)
+14. [ESP32: sensores DHT11 y MQ-7 por UART](#esp32-sensores-dht11-y-mq-7-por-uart)
 15. [API](#api)
 16. [Rendimiento en la Raspberry Pi 3 B+](#rendimiento-en-la-raspberry-pi-3-b)
 17. [Solución de problemas](#solución-de-problemas)
@@ -150,7 +150,7 @@ inspeccion-tableros/
 │   │   ├── camara_visible.py    Webcam USB (o Pi Camera), detección automática
 │   │   ├── sensores_rpi.py      ADS1115, DHT22, PIR, piezo y salidas de alarma
 │   │   ├── control_xbox.py      Control Xbox conectado a la Pi (evdev)
-│   │   ├── esp32_uart.py        Protocolo JSON por línea (opcional)
+│   │   ├── esp32_uart.py        UART con el ESP32: sensores clave=valor y JSON
 │   │   ├── sistema.py           CPU, temperatura y RAM
 │   │   ├── simulados.py         Motores, encoders, cámaras y batería simulados
 │   │   └── fabrica.py           Selección real/simulado
@@ -185,7 +185,8 @@ inspeccion-tableros/
 │       ├── probar_control_xbox.py
 │       ├── calibrar_gases.py
 │       └── calibrar_diametro.py
-├── firmware/esp32_ejemplo/      Sketch de ejemplo para el ESP32-S3 (opcional)
+├── firmware/esp32_sensores/     Sketch del ESP32: DHT11 + MQ-7 por UART
+├── firmware/esp32_ejemplo/      Sketch de ejemplo JSON (batería y paro)
 ├── tests/                       Pruebas con pytest
 └── data/                        (se crea al ejecutar) BD, capturas, PDFs, config del usuario
 ```
@@ -214,7 +215,7 @@ inspeccion-tableros/
 | Iluminación | Tira o LED de potencia con MOSFET | GPIO |
 | Control manual | Control Xbox One / Series | USB o Bluetooth |
 | Alimentación | Batería LiPo 2S 7.4 V (leída con ADS1115 A3) | — |
-| Opcional | ESP32-S3 | UART |
+| Sensores extra | ESP32 con DHT11 (GPIO2) y MQ-7 (GPIO32) | UART |
 
 ### Tabla de pines (numeración BCM)
 
@@ -240,8 +241,9 @@ inspeccion-tableros/
 | Iluminación | **GPIO26** | 37 | Compuerta del MOSFET | Se enciende con poca luz (LDR) |
 | MQ-2 DO (respaldo) | GPIO7 | 26 | MQ-2 DO | Solo sin ADS1115, con divisor a 3.3 V |
 | MQ-7 DO (respaldo) | GPIO8 | 24 | MQ-7 DO | Solo sin ADS1115, con divisor a 3.3 V |
-| UART TX | GPIO14 | 8 | ESP32 RX | Solo si se usa el ESP32 |
-| UART RX | GPIO15 | 10 | ESP32 TX | Solo si se usa el ESP32 |
+| UART TX | GPIO14 | 8 | ESP32 GPIO16 (RX2) | Sensores del ESP32 |
+| UART RX | GPIO15 | 10 | ESP32 GPIO17 (TX2) | Sensores del ESP32 |
+| GND | — | 6 | ESP32 GND | GND común obligatorio |
 | 3.3 V | — | 1, 17 | MLX90640, ADS1115, DHT22, encoders | Los encoders deben alimentarse a 3.3 V |
 | 5 V | — | 2, 4 | MQ-2, MQ-7 (calefactor), PIR | Los MQ consumen ~150 mA cada uno |
 | GND | — | 6, 9, 14… | GND común | Unir GND de la Pi, el L298N y la batería |
@@ -273,6 +275,21 @@ La Raspberry Pi **no tiene entradas analógicas** (el ESP32 de TechRoach sí), p
 ```
 
 > Si no hay ADS1115, el robot sigue funcionando: las alarmas de gas usan la salida digital **DO** de los módulos MQ (umbral fijado con su potenciómetro). En ese caso no hay ppm, luz ni batería.
+
+### Sensores reales con DHT11 y MQ-7
+
+> Guía paso a paso para la Pi (conexiones, instalación, pruebas y control por Bluetooth): [docs/pasos_raspberry.md](docs/pasos_raspberry.md).
+
+La configuración por defecto corresponde a los sensores que hay hoy en el robot: **DHT11** (temperatura y humedad) y **MQ-7** (CO). Para leerlos de verdad basta con arrancar **sin** `ROBOT_SIM` (`python run.py` o el servicio `robot-inspeccion`, que ya trae `ROBOT_SIM=0`) y con `pigpiod` en ejecución.
+
+| Sensor | Pin del sensor | Raspberry Pi | Nota |
+|---|---|---|---|
+| DHT11 | VCC / DATA / GND | 3.3 V (pin 1) / **GPIO4 (pin 7)** / GND | Pull-up de 10 kΩ si es el sensor suelto de 4 patas |
+| MQ-7 DO (**configuración actual**) | DO | Divisor a 3.3 V → **GPIO8 (pin 24)** | Alarma sí/no (umbral con el potenciómetro del módulo), sin ppm |
+| MQ-7 AO (si se agrega ADS1115) | AO | Divisor 10 kΩ/20 kΩ → **ADS1115 A1** | Da ppm; poner `sensores.ads1115.habilitado: true` |
+| MQ-7 VCC | VCC | 5 V (pin 2 o 4) | El calefactor consume ~150 mA |
+
+En `config.yaml`: `sensores.ads1115.habilitado` está en `false` (hoy no hay ADS1115), `sensores.dht22.tipo` elige `dht11` o `dht22`, y `sensores.mq2.habilitado` / `sensores.ldr.habilitado` están en `false` para que los canales vacíos del ADS1115 no den lecturas falsas (una entrada flotante podría disparar una falsa alarma de gas). Al conectar esos sensores, cambiarlos a `true`. Prueba rápida: `python scripts/pruebas/probar_sensores.py --sin-salidas`.
 
 > ⚠️ **No alimentes la Pi desde el regulador de 5 V del L298N**: no da suficiente corriente y el ruido de los motores reinicia la Pi. **Los encoders a 3.3 V**: los GPIO de la Pi no toleran 5 V.
 
@@ -455,6 +472,8 @@ bluetoothctl
   trust XX:XX:XX:XX:XX:XX
   connect XX:XX:XX:XX:XX:XX
 ```
+**Celular como control (Android):** una app que emule un gamepad Bluetooth HID (por ejemplo *Gyro Gamepad: Android TV & PC*) se empareja igual y la Pi la ve como un control genérico; el stick derecho se acepta en RX/RY o Z/RZ. Pasos completos en [docs/pasos_raspberry.md](docs/pasos_raspberry.md).
+
 Verifica el control con `python scripts/pruebas/probar_control_xbox.py`. Si por Bluetooth los botones salen cambiados, instala el driver [xpadneo](https://github.com/atar-axis/xpadneo). Por USB funciona sin configuración.
 
 ---
@@ -488,7 +507,7 @@ python -m pytest
 | `tests/test_clasificacion.py` | Rangos ΔT de ANSI/NETA (incluidos los límites), colores, umbrales personalizados o inválidos |
 | `tests/test_watchdog.py` | Expiración a los 500 ms (reloj simulado), una sola acción por expiración, paro inmediato sin rampa, evento solo si había movimiento |
 | `tests/test_control.py` | Mezcla skid steering, límite de velocidad, rampa, anti-windup, paro enclavado, límite de duty con encoder roto, lazo cerrado con motores asimétricos |
-| `tests/test_ambiente.py` | Conversión voltaje → ppm de los MQ, filtro de mediana, confirmaciones, histéresis, calentamiento, decodificación del DHT22, respuestas automáticas |
+| `tests/test_ambiente.py` | Conversión voltaje → ppm de los MQ, filtro de mediana, confirmaciones, histéresis, calentamiento, decodificación del DHT11 y DHT22, respuestas automáticas |
 | `tests/test_gamepad.py` | Zona muerta, curva expo, modos arcade y tanque, limitador, comandos por oruga, reducción de velocidad y bloqueo por gas |
 | `tests/test_sistema_simulado.py` | Sistema completo: páginas, video, térmico, captura, historial, CSV, PDF, configuración, Socket.IO, paro por desconexión, cierre seguro, alarma de gas, humedad, impacto, control Xbox, calibración de gases |
 
@@ -502,6 +521,7 @@ Detén primero el servicio (`sudo systemctl stop robot-inspeccion`). Todos los s
 .venv/bin/python scripts/pruebas/probar_mlx90640.py     # frecuencia real, mapa ASCII y PNG
 .venv/bin/python scripts/pruebas/probar_camara.py       # webcam: detección, fps y foto JPEG
 .venv/bin/python scripts/pruebas/probar_sensores.py     # ADS1115, DHT22, PIR, piezo, zumbador, LEDs
+.venv/bin/python scripts/pruebas/probar_esp32.py        # DHT11 + MQ-7 del ESP32 por UART
 .venv/bin/python scripts/pruebas/probar_control_xbox.py # sticks, botones y comando resultante
 .venv/bin/python scripts/pruebas/calibrar_gases.py      # R0 de MQ-2 y MQ-7 en aire limpio
 .venv/bin/python scripts/pruebas/calibrar_diametro.py   # diámetro efectivo de la rueda
@@ -509,12 +529,78 @@ Detén primero el servicio (`sudo systemctl stop robot-inspeccion`). Todos los s
 
 ---
 
-## ESP32-S3 opcional
+## ESP32: sensores DHT11 y MQ-7 por UART
 
-El módulo está **desactivado por defecto** (`esp32.habilitado: false`). El robot funciona completo sin él. Si se activa, la Pi se comunica por UART (`/dev/serial0`, 115200 baud) con **un objeto JSON por línea**:
+Un ESP32 lee un **DHT11** (temperatura y humedad) y un **MQ-7** (monóxido de carbono) y envía las lecturas a la Raspberry Pi por UART. Está **activado** en `config.yaml` (`esp32.habilitado: true`); si el ESP32 no está conectado, el robot sigue funcionando y solo marca "Sin respuesta" en *Configuración*.
+
+### Conexión (3 cables, ambas placas a 3.3 V, sin convertidor de nivel)
+
+| ESP32 | Raspberry Pi 3 B+ | Nota |
+|---|---|---|
+| GPIO17 (TX2) | Pin 10 (GPIO15, RX) | TX → RX |
+| GPIO16 (RX2) | Pin 8 (GPIO14, TX) | RX ← TX |
+| GND | Pin 6 (GND) | **Obligatorio** |
+
+Sensores en el ESP32: DHT11 datos → **GPIO2** (pull-up 10 kΩ a 3.3 V si el módulo no la trae); MQ-7 AO → **GPIO32** (ADC de 12 bits).
+
+> ⚠️ El ADC del ESP32 admite como máximo ~3.3 V. Si el módulo MQ-7 se alimenta a 5 V, pon un divisor 10 kΩ (serie) / 20 kΩ (a GND) en AO y cambia `esp32.sensores.mq7_divisor` a `1.5`. En un **ESP32-S3** el GPIO32 no tiene ADC: usa un pin ADC1 (por ejemplo GPIO4) y cambia `MQ7_PIN` en el sketch.
+
+### Formato del mensaje
+
+Una línea de texto cada 2 s, terminada en `\n`, con campos `clave=valor` separados por `;` (115200 baud):
+
+| Caso | Línea | Significado |
+|---|---|---|
+| Normal | `T=25.3;H=60.0;CO=1234` | °C, % HR y ADC del MQ-7 (0-4095, no son ppm) |
+| Falla el DHT11 | `ERR_DHT;CO=1234` | No vienen T ni H |
+
+Lo que hace la Raspberry (`robot/drivers/esp32_uart.py`):
+
+- Descarta sin caerse las líneas vacías, con bytes basura, números inválidos, valores imposibles (H > 100 %, CO > 4095) o sin `CO` (línea truncada), y las cuenta en *Configuración*.
+- Con `ERR_DHT` conserva la última T/H válida durante 15 s (`vigencia_th_s`) y después muestra "—"; el CO se sigue usando.
+- Si no llegan líneas en 6 s (`vigencia_s`) las lecturas del ESP32 dejan de usarse.
+- Convierte el ADC del MQ-7 a voltaje (`CO / 4095 × 3.3 × mq7_divisor`) y lo pasa al mismo procesamiento del ADS1115: ppm estimadas, filtro de mediana, alarmas, detención del robot y calibración de R0 en aire limpio desde *Monitoreo ambiental*.
+- Las lecturas del ESP32 tienen prioridad sobre el DHT22 y el canal A1 del ADS1115 si ambos existen. En la página *Monitoreo ambiental* las tarjetas indican "DHT11 (ESP32)" y el valor crudo del ADC.
+
+### Preparar la Raspberry y probar
+
+1. `sudo raspi-config` → *Interface Options* → *Serial Port*: login shell **No**, hardware **Sí**. Reinicia. (`scripts/instalar_pi.sh` ya lo hace.)
+2. Prueba sin Python: `cat /dev/serial0` debe mostrar una línea cada 2 s. Si no llega nada, agrega `dtoverlay=disable-bt` en `/boot/firmware/config.txt` y reinicia.
+3. Modo de prueba (detén antes el servicio del robot, usa el mismo puerto):
+
+```bash
+sudo systemctl stop robot-inspeccion
+.venv/bin/python scripts/pruebas/probar_esp32.py          # lee /dev/serial0
+.venv/bin/python scripts/pruebas/probar_esp32.py --sim    # sin hardware
+```
+
+Salida esperada:
+
+```
+Temp: 25.3 °C  Hum: 60.0 %  CO (ADC): 1234  (≈ 0.99 V)
+Error en DHT11, CO = 1251
+[x] Línea descartada (1): 'T=2��;H=6'
+```
+
+4. Vuelve a arrancar el robot (`sudo systemctl start robot-inspeccion`) y abre *Monitoreo ambiental*.
+
+### Firmware
+
+`firmware/esp32_sensores/esp32_sensores.ino` (Arduino IDE, librería *DHT sensor library* de Adafruit). El monitor serie por USB muestra las mismas líneas que recibe la Pi.
+
+### Mensajes JSON (opcional)
+
+El mismo puerto también acepta los mensajes JSON de `firmware/esp32_ejemplo/esp32_ejemplo.ino` (una línea que empieza con `{`):
 
 | Dirección | Mensaje | Uso |
 |---|---|---|
+| ESP32 → Pi | `{"t":"bateria","v":7.62}` | Voltaje de la LiPo si no hay ADS1115 |
+| ESP32 → Pi | `{"t":"paro"}` | Botón de paro físico → paro de emergencia |
+| ESP32 → Pi | `{"t":"latido"}` | Mantiene la conexión activa |
+| Pi → ESP32 | `{"t":"estado","paro":false,"v_izq":0.1,"v_der":0.1}` | Estado a 2 Hz (el sketch de sensores lo ignora) |
+| Pi → ESP32 | `{"t":"paro"}` | Aviso inmediato de paro |
+
+---|---|---|
 | ESP32 → Pi | `{"t":"bateria","v":7.62}` | Voltaje de la LiPo si no hay ADS1115 |
 | ESP32 → Pi | `{"t":"paro"}` | Botón de paro físico → paro de emergencia |
 | ESP32 → Pi | `{"t":"latido"}` | Mantiene la conexión activa |
@@ -577,6 +663,9 @@ Eventos de Socket.IO:
 | Batería "sin dato" | Falta el ADS1115 o el divisor en A3. Revisa `sudo i2cdetect -y 1` (debe aparecer `48`). |
 | Gases "sin dato" | Sin ADS1115: solo se usan las salidas DO de los MQ (alarma sí/no, sin ppm) |
 | Falsas alarmas de gas | Espera el calentamiento, calibra R0 en aire limpio y sube "Lecturas para confirmar" |
+| No llegan datos del ESP32 (`cat /dev/serial0` vacío) | TX/RX deben ir cruzados (ESP32 GPIO17 → Pi pin 10) y con GND común. Revisa raspi-config (login shell No, hardware Sí); si sigue sin datos, agrega `dtoverlay=disable-bt` en `/boot/firmware/config.txt` y reinicia. |
+| "Error en DHT11" / `ERR_DHT` | Revisa el cable de datos del DHT11 (GPIO2) y su pull-up de 10 kΩ. El robot conserva la última T/H válida 15 s y sigue usando el CO. |
+| `Permission denied: /dev/serial0` | `sudo usermod -aG dialout $USER` y vuelve a iniciar sesión; detén el servicio del robot si está usando el puerto. |
 | DHT22 sin lectura | Falta la resistencia pull-up de 10 kΩ a 3.3 V, o el cable es muy largo |
 | La webcam no aparece | `v4l2-ctl --list-devices`; cambia `camara_visible.indice_usb` |
 | El control Xbox no responde (navegador) | Presiona cualquier botón: el navegador solo lo expone después de una interacción |

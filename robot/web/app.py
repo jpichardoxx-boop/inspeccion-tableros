@@ -57,6 +57,7 @@ def crear_app(robot: Robot) -> tuple[Flask, SocketIO]:
     @app.context_processor
     def contexto_global():
         return {"paginas": PAGINAS, "simulacion": robot.simulacion, "version": __version__,
+                "activos": robot.sensores_activos(),
                 "nombre_robot": robot.cfg.get("robot.nombre", "Robot de Inspección Térmica")}
 
     # ------------------------------------------------------------- páginas

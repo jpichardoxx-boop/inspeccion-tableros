@@ -1,10 +1,11 @@
 {% extends "base.html" %}
 {% block titulo %}Monitoreo ambiental{% endblock %}
 {% block contenido %}
+<script>window.SENSORES_ACTIVOS = {{ activos | tojson }};</script>
 <div class="encabezado-pagina">
   <div>
     <h1>Monitoreo ambiental</h1>
-    <p>Sensores del proyecto TechRoach: temperatura y humedad (DHT22), gases (MQ-2, MQ-7), presencia (PIR), impactos (piezoeléctrico) y luz (LDR).</p>
+    <p>Temperatura y humedad (DHT11) y monóxido de carbono (MQ-7), leídos por el ESP32.{% if activos.mq2 %} Gas inflamable (MQ-2).{% endif %}{% if activos.pir %} Presencia (PIR).{% endif %}{% if activos.vibracion %} Impactos (piezoeléctrico).{% endif %}{% if activos.luz %} Luz (LDR).{% endif %}</p>
   </div>
 </div>
 
@@ -19,7 +20,7 @@
     <div class="panel-cuerpo"><div class="contenedor-grafica" style="height:240px"><canvas id="graf-th"></canvas></div></div>
   </article>
   <article class="panel">
-    <header class="panel-cab"><h2>Gases MQ-2 / MQ-7 (10 min)</h2></header>
+    <header class="panel-cab"><h2>{% if activos.mq2 and activos.mq7 %}Gases MQ-2 / MQ-7{% elif activos.mq2 %}Gas inflamable MQ-2{% else %}Monóxido de carbono MQ-7{% endif %} (10 min)</h2></header>
     <div class="panel-cuerpo"><div class="contenedor-grafica" style="height:240px"><canvas id="graf-gas"></canvas></div></div>
   </article>
 </section>
@@ -30,14 +31,14 @@
     <div class="panel-cuerpo">
       <table class="tabla-criterio">
         <tr><td>Humedad &gt; <span id="r-hum">80</span> %</td><td>Velocidad reducida al <span id="r-fh">50</span> %</td></tr>
-        <tr><td>MQ-2 o MQ-7 en alarma</td><td>Alerta visual/acústica + detención; solo retroceso</td></tr>
-        <tr><td>Presencia (PIR)</td><td>Velocidad al <span id="r-fp">40</span> % durante <span id="r-dp">10</span> s</td></tr>
-        <tr><td>Impacto (piezoeléctrico)</td><td>Detención y registro del evento</td></tr>
-        <tr><td>Poca luz (LDR)</td><td>Enciende la iluminación propia</td></tr>
+        <tr><td>{% if activos.mq2 and activos.mq7 %}MQ-2 o MQ-7{% elif activos.mq2 %}MQ-2{% else %}MQ-7{% endif %} en alarma</td><td>Alerta visual/acústica + detención; solo retroceso</td></tr>
+        {% if activos.pir %}<tr><td>Presencia (PIR)</td><td>Velocidad al <span id="r-fp">40</span> % durante <span id="r-dp">10</span> s</td></tr>{% endif %}
+        {% if activos.vibracion %}<tr><td>Impacto (piezoeléctrico)</td><td>Detención y registro del evento</td></tr>{% endif %}
+        {% if activos.luz %}<tr><td>Poca luz (LDR)</td><td>Enciende la iluminación propia</td></tr>{% endif %}
       </table>
-      <p class="ayuda" style="margin-top:10px">Contra falsas alarmas de los MQ: calentamiento inicial, filtro de mediana, confirmación con varias lecturas seguidas e histéresis. Los umbrales se ajustan en <a href="/configuracion">Configuración</a>.</p>
+      <p class="ayuda" style="margin-top:10px">Contra falsas alarmas del sensor de gas: calentamiento inicial, filtro de mediana, confirmación con varias lecturas seguidas e histéresis. Los umbrales se ajustan en <a href="/configuracion">Configuración</a>.</p>
       <div class="fila" style="margin-top:10px">
-        <button type="button" class="btn" id="btn-calibrar">Calibrar MQ en aire limpio</button>
+        <button type="button" class="btn" id="btn-calibrar">Calibrar {% if activos.mq2 %}MQ{% else %}MQ-7{% endif %} en aire limpio</button>
         <span class="ayuda">Con el robot en aire limpio y después del calentamiento.</span>
       </div>
     </div>

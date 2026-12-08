@@ -45,8 +45,9 @@ pines:
     tx: 14
     rx: 15
   # --- Sensores reutilizados del proyecto TechRoach ---------------------------
-  dht22:
-    datos: 4               # DHT22 (temperatura y humedad), pull-up 10 kΩ a 3.3 V
+  dht22:                   # Sensor DHT (el modelo se elige en sensores.dht22.tipo)
+    datos: 4               # DHT11 o DHT22, datos -> GPIO4 (pin físico 7), pull-up 10 kΩ a 3.3 V
+                           # (los módulos de 3 pines ya traen el pull-up). VCC a 3.3 V.
   pir:
     salida: 25             # PIR HC-SR501 (salida de 3.3 V)
   vibracion:
@@ -58,6 +59,7 @@ pines:
     led: 19                # LED rojo -> alerta visual
   # Respaldo SIN ADS1115: salidas digitales DO de los módulos (comparador del
   # propio módulo). ¡Si el módulo se alimenta a 5 V, usar divisor a 3.3 V!
+  # Solo indica "hay gas / no hay gas" según el potenciómetro del módulo (sin ppm).
   mq2_digital:
     salida: 7
   mq7_digital:
@@ -178,10 +180,16 @@ interfaz:
 # -----------------------------------------------------------------------------
 bateria:
   celdas: 2
+  mostrar: true                  # false = ocultar la batería en la interfaz (sin ADS1115 no hay dato)
 
 # =============================================================================
 #  SENSORES AMBIENTALES (reutilizados del proyecto TechRoach)
 # =============================================================================
+#  CONFIGURACIÓN ACTUAL DEL ROBOT: DHT11 y MQ-7 conectados al ESP32 (sección
+#  esp32 más abajo). MQ-2, LDR, PIR y piezoeléctrico están desactivados
+#  (habilitado: false): sus pines no se leen y la interfaz no los muestra.
+#  Para volver a usar uno, cambia su habilitado a true y reinicia el robot.
+#
 #  La Raspberry Pi NO tiene entradas analógicas: los sensores analógicos
 #  (MQ-2, MQ-7, LDR y batería) se leen con un ADS1115 (ADC de 16 bits por
 #  I2C, dirección 0x48) en el mismo bus que el MLX90640.
@@ -191,7 +199,10 @@ sensores:
   periodo_s: 0.5                 # Lectura de ADC y entradas digitales (2 Hz)
 
   ads1115:
-    habilitado: true
+    # false = sin ADS1115 (configuración actual del robot): el MQ-7 se lee por
+    # su salida digital DO en GPIO8 y solo indica "hay gas / no hay gas".
+    # Cambiar a true al conectar un ADS1115 para tener ppm, luz y batería.
+    habilitado: false
     direccion: 0x48
     bus_i2c: 1
     canales:                     # A0..A3
@@ -204,11 +215,16 @@ sensores:
     divisor_mq: 1.5
     divisor_bateria: 3.128       # (10 kΩ + 4.7 kΩ) / 4.7 kΩ
 
-  dht22:
-    habilitado: true
-    periodo_s: 3.0               # El DHT22 admite como máximo 1 lectura cada 2 s
+  dht22:                         # Sensor de temperatura y humedad (DHT11 o DHT22)
+    # false: el DHT11 está en el ESP32, no en el GPIO4 de la Pi
+    habilitado: false
+    tipo: "dht11"                # dht11 | dht22  (el robot usa un DHT11)
+    periodo_s: 3.0               # DHT11: máx. 1 lectura/s; DHT22: máx. 1 lectura cada 2 s
 
   mq2:                           # Gases inflamables (curva de GLP de la hoja de datos)
+    # false = no conectado: su canal del ADS1115 no se lee (una entrada flotante
+    # podría dar una falsa alarma de gas y detener el robot)
+    habilitado: false
     rl_kohm: 1.0                 # Resistencia de carga del módulo (1 kΩ o 10 kΩ)
     vc: 5.0                      # Voltaje de alimentación del sensor
     r0_kohm: 10.0                # Resistencia en aire limpio: CALIBRAR
@@ -219,6 +235,7 @@ sensores:
     alarma_ppm: 1000             # ~5 % del LIE del GLP
 
   mq7:                           # Monóxido de carbono
+    habilitado: true             # AO -> divisor 10k/20k -> ADS1115 A1 (o DO -> GPIO8 sin ADS1115)
     rl_kohm: 1.0
     vc: 5.0
     r0_kohm: 10.0                # CALIBRAR en aire limpio
@@ -228,7 +245,13 @@ sensores:
     advertencia_ppm: 35          # Valor de referencia de exposición a CO
     alarma_ppm: 100
 
+  pir:
+    habilitado: false            # PIR HC-SR501 en GPIO25: true cuando esté conectado
+  vibracion:
+    habilitado: false            # Piezoeléctrico en GPIO20: true cuando esté conectado
+
   ldr:
+    habilitado: false            # true cuando el LDR esté conectado al canal A2
     invertir: false              # true si el voltaje BAJA con más luz
     umbral_oscuridad_pct: 25     # Debajo de este % de luz se enciende el LED
     histeresis_pct: 8
@@ -270,13 +293,29 @@ control_xbox:
   expo: 0.35                     # Curva de respuesta: más fino cerca del centro
 
 # -----------------------------------------------------------------------------
-#  ESP32-S3 opcional por UART (JSON por línea). DESACTIVADO por defecto:
-#  el robot funciona completo sin él.
+#  ESP32 por UART: sensores DHT11 (temperatura/humedad) y MQ-7 (CO).
+#  Firmware: firmware/esp32_sensores/esp32_sensores.ino
+#  Formato: "T=25.3;H=60.0;CO=1234\n" o "ERR_DHT;CO=1234\n" cada 2 s.
+#  Conexión: ESP32 GPIO17 (TX2) -> Pi pin 10 (GPIO15, RX)
+#            ESP32 GPIO16 (RX2) <- Pi pin 8  (GPIO14, TX)
+#            GND ESP32          -- Pi pin 6  (GND)
+#  Si el ESP32 no está conectado, el robot sigue funcionando sin él.
+#  También acepta los mensajes JSON de firmware/esp32_ejemplo (batería, paro).
 # -----------------------------------------------------------------------------
 esp32:
-  habilitado: false
+  habilitado: true
   puerto: "/dev/serial0"
   baudios: 115200
+  tiempo_conexion_s: 5.0         # Sin líneas durante este tiempo = desconectado
+  sensores:
+    vigencia_s: 6.0              # Lecturas más viejas que esto se ignoran
+    vigencia_th_s: 15.0          # Tras ERR_DHT se conserva la última T/H este tiempo
+    usar_mq7: true               # Usar el MQ-7 del ESP32 (reemplaza al canal A1 del ADS1115)
+    mq7_vref: 3.3                # Voltaje de referencia del ADC del ESP32 (0-4095)
+    # Divisor entre la salida AO del MQ-7 y el GPIO32 del ESP32:
+    #   1.0 = sin divisor (AO nunca pasa de 3.3 V)
+    #   1.5 = divisor 10 kΩ / 20 kΩ (módulo alimentado a 5 V)  <- recomendado
+    mq7_divisor: 1.0
 
 # -----------------------------------------------------------------------------
 #  Reporte PDF
